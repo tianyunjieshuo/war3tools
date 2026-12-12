@@ -29,6 +29,21 @@ certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.1.ex
 ```
 
 请把得到的结果与 Release 页面公布的 SHA256 对比，一致才安装。
+## 界面预览
+<img width="2560" height="1409" alt="微信图片_20261213021014_1219_13" src="https://github.com/user-attachments/assets/e00ac968-d89c-4897-96f2-dfceadb2dccf" />
+<img width="2560" height="1409" alt="微信图片_20261213021008_1218_13" src="https://github.com/user-attachments/assets/1a759ab3-310e-44e8-8f6a-aa645b527422" />
+<img width="2560" height="1409" alt="微信图片_20261213021002_1217_13" src="https://github.com/user-attachments/assets/f802508a-128f-4333-ac03-e112601a8066" />
+<img width="2560" height="1409" alt="微信图片_20261213020947_1216_13" src="https://github.com/user-attachments/assets/078bc8de-e713-453d-9a8c-02bb1531d2f0" />
+<img width="2560" height="1409" alt="微信图片_20261213020939_1215_13" src="https://github.com/user-attachments/assets/193abad8-aea1-4189-8f48-66be95748f26" />
+<img width="2560" height="1409" alt="微信图片_20261213020928_1214_13" src="https://github.com/user-attachments/assets/c8b4ad59-5e62-4c08-9710-d1ff5f34bd73" />
+<img width="2560" height="1409" alt="微信图片_20261213021120_1225_13" src="https://github.com/user-attachments/assets/9a178552-b6f3-4fad-abce-046f2cb781a2" />
+<img width="2560" height="1409" alt="微信图片_20261213021103_1224_13" src="https://github.com/user-attachments/assets/db135441-010d-4c12-b1d3-c99b6fc1786a" />
+<img width="2560" height="1409" alt="微信图片_20261213021050_1223_13" src="https://github.com/user-attachments/assets/30f8b6e6-a036-42d7-9390-f48fba3fb346" />
+<img width="2560" height="1409" alt="微信图片_20261213021035_1222_13" src="https://github.com/user-attachments/assets/92e61643-b5c9-4b4b-b10f-e326ae13c742" />
+<img width="2560" height="1409" alt="微信图片_20261213021029_1221_13" src="https://github.com/user-attachments/assets/1b7d8362-6958-470f-b3ba-7c35fbb3c875" />
+<img width="2560" height="1409" alt="微信图片_20261213021022_1220_13" src="https://github.com/user-attachments/assets/14de00c2-b2f2-46d8-8583-816496e1fb8f" />
+
+
 
 ## 视频教程
 
