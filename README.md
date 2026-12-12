@@ -29,6 +29,12 @@ certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.1.ex
 ```
 
 请把得到的结果与 Release 页面公布的 SHA256 对比，一致才安装。
+
+### 国内网盘下载
+
+- 夸克网盘：https://pan.quark.cn/s/06a4ec8654b3
+- 百度网盘：https://pan.baidu.com/s/1SrlaK1X-HA8Ti7mk-KsZ0A?pwd=tyjs （提取码：`tyjs`）
+
 ## 界面预览
 <img width="2560" height="1409" alt="微信图片_20261213021014_1219_13" src="https://github.com/user-attachments/assets/e00ac968-d89c-4897-96f2-dfceadb2dccf" />
 <img width="2560" height="1409" alt="微信图片_20261213021008_1218_13" src="https://github.com/user-attachments/assets/1a759ab3-310e-44e8-8f6a-aa645b527422" />
