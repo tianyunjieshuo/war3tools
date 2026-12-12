@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' file: data:">
+  <title>魔兽工具箱火速版丨天光云影解说</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 启动缓冲动画：页面初始化完成前覆盖全屏，避免用户看到白屏/卡顿 -->
+  <div id="bootSplash" class="boot-splash">
+    <div class="boot-splash-inner">
+      <img src="assets/icon.png" alt="logo" class="boot-logo">
+      <div class="boot-name">魔兽工具箱 · 火速版</div>
+      <div class="boot-spinner"></div>
+      <div class="boot-tip">正在加载，请稍候…</div>
+    </div>
+  </div>
+  <!-- 火焰背景层 -->
+  <div class="fire-bg">
+    <span class="flame" style="left:8%;  animation-delay:0s;   --h:120px"></span>
+    <span class="flame" style="left:25%; animation-delay:0.4s; --h:90px"></span>
+    <span class="flame" style="left:45%; animation-delay:0.8s; --h:150px"></span>
+    <span class="flame" style="left:65%; animation-delay:0.2s; --h:100px"></span>
+    <span class="flame" style="left:82%; animation-delay:0.6s; --h:130px"></span>
+    <span class="ember" style="left:15%; animation-delay:0.1s"></span>
+    <span class="ember" style="left:35%; animation-delay:0.9s"></span>
+    <span class="ember" style="left:55%; animation-delay:0.5s"></span>
+    <span class="ember" style="left:75%; animation-delay:1.2s"></span>
+    <span class="ember" style="left:90%; animation-delay:0.3s"></span>
+  </div>
+
+  <div class="titlebar">
+    <span class="titlebar-brand">魔兽工具箱火速版丨天光云影解说</span>
+    <span class="titlebar-ver" id="versionBadge">当前版本：V6.0.1</span>
+    <button class="titlebar-settings" id="settingsBtn" type="button" title="设置">⚙ <span>设置</span></button>
+  </div>
+
+  <div class="layout">
+    <!-- ===== 左栏：核心功能区 ===== -->
+    <main class="main-col">
+      <header class="header">
+        <h1 class="fire-title">魔兽工具箱<span class="flame-word">火速版</span></h1>
+        <div class="brand" id="brandLine"><a href="#" id="brandDouyinLink" class="brand-link">天光云影解说制作</a> · 微信 zhensan688 · 感谢赞助</div>
+      </header>
+
+      <!-- 升级提示横幅 -->
+      <div class="upgrade-banner" id="upgradeBanner">
+        <span class="upgrade-text" data-i18n="upgrade.text">获取更多新功能，请及时升级至最新版：</span>
+        <button class="upgrade-btn" id="upgradeTencentBtn" type="button" data-i18n="upgrade.tencent">腾讯文档</button>
+        <button class="upgrade-btn" id="upgradeFeishuBtn" type="button" data-i18n="upgrade.feishu">飞书文档</button>
+        <button class="upgrade-btn upgrade-hide-btn" id="upgradeHideBtn" type="button" data-i18n="upgrade.hide">点击隐藏</button>
+        <span class="upgrade-link" id="upgradeLink" style="display:none"></span>
+      </div>
+
+      <!-- 功能标签页导航 -->
+      <nav class="tabs" id="tabNav">
+        <button class="tab-btn active" data-tab="mana" data-i18n="tab.mana" type="button">显蓝显血</button>
+        <button class="tab-btn" data-tab="keybind" data-i18n="tab.keybind" type="button">改键与计时器</button>
+        <button class="tab-btn" data-tab="record" data-i18n="tab.record" type="button">录制</button>
+        <button class="tab-btn" data-tab="livemonitor" data-i18n="tab.livemonitor" type="button">直播监控</button>
+        <button class="tab-btn" data-tab="ai" data-i18n="tab.ai" type="button">单机AI</button>
+        <button class="tab-btn" data-tab="mhcd" data-i18n="tab.mhcd" type="button">消延迟</button>
+        <button class="tab-btn" data-tab="camera" data-i18n="tab.camera" type="button">拉视野</button>
+        <button class="tab-btn" data-tab="skillcd" data-i18n="tab.skillcd" type="button">技能CD</button>
+        <button class="tab-btn" data-tab="anticrash" data-i18n="tab.anticrash" type="button">防崩溃</button>
+        <button class="tab-btn" data-tab="resources" data-i18n="tab.resources" type="button">资源</button>
+        <button class="tab-btn" data-tab="videolist" data-i18n="tab.videolist" type="button">魔兽视频</button>
+        <button class="tab-btn" data-tab="music" data-i18n="tab.music" type="button">音乐</button>
+      </nav>
+      <div class="tab-drag-hint muted" data-i18n="tabDragHint">提示：标签栏可拖拽调整顺序</div>
+      <div class="tab-drag-hint muted" data-i18n="tabDragHintMinimize">进游戏后，请最小化本软件，几乎不会占用系统资源</div>
+
+      <!-- 显蓝功能面板 -->
+      <div class="tab-panel active" id="tab-mana">
+        <div class="mana-top-row">
+          <section class="panel">
+            <div class="panel-title" data-i18n="mana.statusTitle">运行状态</div>
+            <div class="status-row">
+              <div class="status-item">
+                <span class="status-label" data-i18n="mana.war3">魔兽争霸3</span>
+                <span id="war3Status" class="status-dot status-off">未运行</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label" data-i18n="mana.manaBar">显蓝</span>
+                <span id="deployStatus" class="status-dot status-off">未开启</span>
+              </div>
+            </div>
+            <div id="statusInfo" class="muted"></div>
+            <button id="killWar3Btn" class="btn btn-danger" data-i18n="mana.killWar3">强制关闭魔兽争霸3</button>
+            <div class="preview-block">
+              <div class="preview-title" data-i18n="common.preview">效果预览</div>
+              <div class="preview-grid">
+                <img src="assets/mana-demo-blue.png" alt="蓝色血条效果" class="preview-img full">
+              </div>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-title" data-i18n="healthbar.title">血条优化</div>
+            <p class="plugin-desc" data-i18n="healthbar.desc">把血条替换成格子血条，更醒目清晰。可一键优化，也可随时删除还原。</p>
+            <div class="plugin-status-row">
+              <span class="status-label" data-i18n="healthbar.status">血条优化</span>
+              <span id="healthbarStatus" class="status-dot status-off">未开启</span>
+            </div>
+            <div class="healthbar-actions">
+              <button class="btn btn-primary" id="healthbarEnableBtn" type="button" data-i18n="healthbar.enable">一键优化血条</button>
+              <button class="btn btn-mini" id="healthbarRemoveBtn" type="button" data-i18n="healthbar.remove">删除优化</button>
+            </div>
+
+            <div class="preview-block">
+              <div class="preview-title" data-i18n="common.preview">效果预览</div>
+              <div class="preview-grid">
+                <img src="assets/healthbar-demo.png" alt="格子血条效果" class="preview-img full">
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel" id="settingsPanel">
+          <div class="panel-title" data-i18n="mana.barSettings">蓝条设置</div>
+
+          <div class="setting-block">
+            <div class="setting-label">
+              <span data-i18n="mana.barColor">蓝条颜色</span>
+              <span id="colorPreview" class="color-preview" style="background:#2F6BFF"></span>
+            </div>
+            <div class="color-presets" id="colorPresets"></div>
+            <div class="color-custom-row">
+              <input type="color" id="colorPicker" value="#2F6BFF">
+              <span class="muted" data-i18n="mana.orCustom">或点色块自定义</span>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-label">
+              <span data-i18n="mana.barHeight">蓝条高度</span>
+              <span id="heightValue" class="value-badge">100%</span>
+            </div>
+            <input type="range" id="heightSlider" min="20" max="300" step="10" value="100">
+            <div class="range-hint muted" data-i18n="mana.heightHint">血条高度的百分比（20%~300%）</div>
+          </div>
+          <div class="preview-block">
+            <div class="preview-title" data-i18n="common.preview">效果预览</div>
+            <div class="preview-grid">
+              <img src="assets/mana-bar-blue.png" alt="蓝色蓝条" class="preview-img half">
+              <img src="assets/mana-bar-red.png" alt="红色蓝条" class="preview-img half">
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-title" data-i18n="mana.sysSettings">系统设置</div>
+          <div class="setting-block">
+            <div class="setting-label">
+              <span data-i18n="mana.autoStart">开机自动启动</span>
+              <span class="switch" id="autoStartSwitch" role="switch" aria-checked="false" tabindex="0">
+                <span class="switch-thumb"></span>
+              </span>
+            </div>
+            <div class="range-hint muted" data-i18n="mana.autoStartHint">开启后，电脑开机自动运行本软件并开启显蓝</div>
+          </div>
+        </section>
+
+        <section class="panel" id="settingsResetPanel">
+          <div class="settings-reset-header">
+            <span class="settings-reset-title" data-i18n="mana.resetTitle">⚙️ 设置与恢复</span>
+            <button id="hideSettingsResetBtn" class="hide-ad-btn" type="button">隐藏</button>
+          </div>
+          <div class="settings-reset-body">
+            <button id="resetSettingsBtn" class="btn btn-primary" type="button" data-i18n="mana.resetSettings">恢复初始设置（视频与直播链接不变）</button>
+            <button id="factoryResetBtn" class="btn btn-danger" type="button" data-i18n="mana.factoryReset">一键恢复最原始的预设</button>
+            <div class="range-hint muted" data-i18n="mana.resetHint">「恢复初始设置」重置各项参数，但保留视频作者与直播链接；「一键恢复原始预设」会删除所有改动，回到首次安装状态。</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 消延迟功能面板 -->
+      <div class="tab-panel" id="tab-mhcd">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="mhcd.title">消延迟工具</div>
+          <p class="plugin-desc" data-i18n="mhcd.desc">进游戏后按 <b>F5</b> 开启消延迟，降低操作延迟、提升手感。</p>
+          <div class="preview-block">
+            <div class="preview-title" data-i18n="common.preview">效果预览</div>
+            <div class="preview-grid">
+              <img src="assets/mhcd-demo.png" alt="消延迟效果" class="preview-img portrait">
+            </div>
+          </div>
+          <div class="plugin-status-row">
+            <span class="status-label" data-i18n="mhcd.status">消延迟</span>
+            <span id="mhcdStatus" class="status-dot status-off">未开启</span>
+          </div>
+          <button class="btn btn-primary" data-plugin="mhcd" data-i18n="mhcd.enable" type="button">一键开启消延迟</button>
+        </section>
+      </div>
+
+      <!-- 技能CD功能面板 -->
+      <div class="tab-panel" id="tab-skillcd">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="skillcd.title">魔兽RPG显示技能CD</div>
+          <p class="plugin-desc" data-i18n="skillcd.desc">在技能图标上显示冷却倒计时，适合真三国无双等大部分RPG地图，实测KK平台自建房与11平台天梯真三均可使用。</p>
+          <div class="preview-block">
+            <div class="preview-title" data-i18n="common.preview">效果预览</div>
+            <div class="preview-grid">
+              <img src="assets/skillcd-demo1.png" alt="技能CD示意图1" class="preview-img half">
+              <img src="assets/skillcd-demo2.png" alt="技能CD示意图2" class="preview-img half">
+            </div>
+          </div>
+          <div class="plugin-status-row">
+            <span class="status-label" data-i18n="skillcd.status">技能CD</span>
+            <span id="skillcdStatus" class="status-dot status-off">未开启</span>
+          </div>
+          <button class="btn btn-primary" data-plugin="skillcd" data-i18n="skillcd.enable" type="button">一键开启技能CD</button>
+        </section>
+      </div>
+
+      <!-- 防崩溃功能面板 -->
+      <div class="tab-panel" id="tab-anticrash">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="anticrash.title">防崩溃补丁</div>
+          <p class="plugin-desc" data-i18n="anticrash.desc">防止拉视野、放大镜头后导致游戏崩溃闪退。</p>
+          <div class="preview-block">
+            <div class="preview-title" data-i18n="common.preview">效果预览</div>
+            <div class="preview-grid">
+              <img src="assets/anticrash-demo.png" alt="拉视野防崩溃效果" class="preview-img full">
+            </div>
+          </div>
+          <div class="plugin-status-row">
+            <span class="status-label" data-i18n="anticrash.status">防崩溃</span>
+            <span id="anticrashStatus" class="status-dot status-off">未开启</span>
+          </div>
+          <button class="btn btn-primary" data-plugin="anticrash" data-i18n="anticrash.enable" type="button">一键开启防崩溃</button>
+        </section>
+      </div>
+
+      <!-- 拉视野功能面板 -->
+      <div class="tab-panel" id="tab-camera">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="camera.title">拉视野（镜头缩放）</div>
+          <p class="plugin-desc" data-i18n="camera.desc">进游戏后按 <b>Alt + →</b> 拉远镜头、<b>Alt + ←</b> 拉近镜头，六档循环：1650 / 1850 / 2100 / 2600 / 2850 / 3100。</p>
+          <img src="assets/camera-guide.png" alt="拉视野操作示意：Alt + → 拉远，Alt + ← 拉近" class="camera-guide-img">
+          <div class="preview-block">
+            <div class="preview-title" data-i18n="common.preview">效果预览</div>
+            <div class="preview-grid">
+              <img src="assets/camera-demo.png" alt="拉高视野效果" class="preview-img full">
+            </div>
+          </div>
+          <p class="plugin-desc muted" data-i18n="camera.hint">提示：拉视野前建议先开启「防崩溃」补丁，避免镜头拉远后闪退。</p>
+          <p class="plugin-desc camera-reminder" data-i18n="camera.reminder">⚠️ 提醒：请在魔兽争霸3启动之前开启拉视野，游戏启动后修改需重启游戏才生效。</p>
+          <div class="plugin-status-row">
+            <span class="status-label" data-i18n="camera.status">拉视野</span>
+            <span id="cameraStatus" class="status-dot status-off">未开启</span>
+          </div>
+          <button class="btn btn-primary" data-plugin="camera" data-i18n="camera.enable" type="button">一键开启拉视野</button>
+        </section>
+      </div>
+
+      <!-- 资源面板 -->
+      <div class="tab-panel" id="tab-resources">
+        <section class="panel plugin-panel">
+          <div class="panel-title res-title-row">
+            <span data-i18n="res.title">资源下载</span>
+            <button class="btn-mini" id="resHideNetdiskNamesBtn" type="button" title="录制教程时可隐藏「百度网盘」「夸克网盘」字样">隐藏网盘名称</button>
+          </div>
+          <p class="plugin-desc muted" data-i18n="res.desc">常用资源一览，所有资源都在下方统一下载。</p>
+
+          <div class="resource-item resource-item-netdisk" id="latestCard">
+            <img class="resource-avatar" src="assets/tianguang-avatar.jpg" alt="天光云影解说">
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.latestTitle">魔兽工具箱最新版下载</span>
+              <span class="resource-sub" data-i18n="res.latestSubCommon">最新版下载链接，任选其一打开或复制</span>
+              <span class="netdisk-links">
+                <span class="netdisk-group"><span class="link-name">腾讯文档</span><button class="btn-mini netdisk-btn" data-netdisk-open="tencent" type="button">打开</button><button class="btn-mini netdisk-btn" data-netdisk-copy="tencent" type="button">复制</button></span>
+                <span class="netdisk-group"><span class="link-name">飞书文档</span><button class="btn-mini netdisk-btn" data-netdisk-open="feishu" type="button">打开</button><button class="btn-mini netdisk-btn" data-netdisk-copy="feishu" type="button">复制</button></span>
+              </span>
+            </span>
+            <button class="btn-mini netdisk-hide-btn" id="resHideLatestEntryBtn" data-hide-entry="latestCard" type="button" title="录制教程时隐藏整行">隐藏</button>
+          </div>
+
+          <div class="resource-item resource-item-info">
+            <span class="resource-icon">🎮</span>
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.war3Title">魔兽争霸3 下载（1.24E 完美版）</span>
+              <span class="resource-sub" data-i18n="res.war3Sub">稳定 1.24E 版本，支持显蓝、拉视野等全部功能</span>
+            </span>
+          </div>
+
+          <div class="resource-item resource-item-info">
+            <span class="resource-icon">🛠</span>
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.lingduTitle">加加改键/零度助手/魔兽改键精灵下载</span>
+              <span class="resource-sub" data-i18n="res.lingduSub">经典改键与辅助工具合集</span>
+            </span>
+          </div>
+
+          <div class="resource-item resource-item-info">
+            <span class="resource-icon">🗺️</span>
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.aiMapsTitle">真三AI地图下载</span>
+              <span class="resource-sub" data-i18n="res.aiMapsSub">V3.9D / 中法 / 群法 / AR / 天王练习图等</span>
+            </span>
+          </div>
+
+          <div class="resource-item resource-item-info">
+            <span class="resource-icon">🎬</span>
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.recordPackTitle">真三录像包下载</span>
+              <span class="resource-sub" data-i18n="res.recordPackSub">经典真三比赛录像合集</span>
+            </span>
+          </div>
+
+          <div class="resource-item resource-item-info">
+            <span class="resource-icon">📦</span>
+            <span class="resource-body">
+              <span class="resource-title" data-i18n="res.oldMapsTitle">真三旧地图下载</span>
+              <span class="resource-sub" data-i18n="res.oldMapsSub">历史版本真三地图合集</span>
+            </span>
+          </div>
+
+          <div class="resource-item resource-item-netdisk" id="netdiskCard">
+            <span class="resource-icon">⬇️</span>
+            <span class="resource-body">
+              <span class="resource-title">统一下载</span>
+              <span class="resource-sub">以上资源都在同一个网盘里，选择任一网盘下载即可</span>
+              <span class="netdisk-links" id="netdiskLinks">
+                <span class="netdisk-group"><span class="netdisk-name">百度网盘</span><button class="btn-mini netdisk-btn" data-netdisk-open="baidu" type="button">打开</button><button class="btn-mini netdisk-btn" data-netdisk-copy="baidu" type="button">复制</button></span>
+                <span class="netdisk-group"><span class="netdisk-name">夸克网盘</span><button class="btn-mini netdisk-btn" data-netdisk-open="quark" type="button">打开</button><button class="btn-mini netdisk-btn" data-netdisk-copy="quark" type="button">复制</button><button class="btn-mini netdisk-btn netdisk-backup" data-netdisk-copy="quarkBackup" type="button" title="复制备用链接">备用</button></span>
+              </span>
+            </span>
+            <button class="btn-mini netdisk-hide-btn" id="resHideNetdiskEntryBtn" data-hide-entry="netdiskCard" type="button" title="录制教程时隐藏整行下载入口">隐藏</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 直播监控面板 -->
+      <div class="tab-panel" id="tab-livemonitor">
+        <section class="panel plugin-panel">
+          <div class="live-title-row">
+            <div class="panel-title" data-i18n="live.title">直播监控</div>
+            <button class="btn-mini" id="detectionToggleBtn" type="button" data-i18n="live.stopDetect">一键停止检测</button>
+          </div>
+          <p class="plugin-desc" data-i18n="live.desc">添加主播直播间链接，自动监测是否开播。可无限添加，支持抖音、TikTok、快手、虎牙、斗鱼、YY、B站、小红书、YouTube、淘宝、京东、知乎等平台。</p>
+          <p class="range-hint muted" id="detectionHint" style="display:none">当前检测已停止，列表显示的是上次检测结果；点「开启检测」可实时更新。</p>
+
+          <!-- 开播通知开关 -->
+          <div class="live-notify-row">
+            <div class="setting-label">
+              <span data-i18n="live.notify">开播系统通知（弹窗带声音）</span>
+              <span class="switch" id="liveNotifySwitch" role="switch" aria-checked="true" tabindex="0">
+                <span class="switch-thumb"></span>
+              </span>
+            </div>
+            <label class="live-sound-check">
+              <input type="checkbox" id="liveSoundCheck" checked>
+              <span data-i18n="live.notifySound">通知带提示音</span>
+            </label>
+            <p class="plugin-desc muted" data-i18n="live.notifyDesc">主播开播时弹出 Win10/Win11 系统通知并播放提示音。关掉后，在线人数里程碑提醒也会一并静音。</p>
+          </div>
+
+          <!-- 在线人数里程碑提醒开关 -->
+          <div class="live-notify-row">
+            <div class="setting-label">
+              <span data-i18n="live.milestone">在线人数里程碑提醒</span>
+              <span class="switch" id="liveMilestoneSwitch" role="switch" aria-checked="true" tabindex="0">
+                <span class="switch-thumb"></span>
+              </span>
+            </div>
+            <p class="plugin-desc muted" data-i18n="live.milestoneDesc">在线人数超过 1000 / 2000 / 3000 / 4000 / 5000 / 10000 人，以及 3万~10万（每万）、20万 / 30万 / 40万 / 50万 / 100万 等档位时，各弹一次通知。关掉后人数照常显示和更新，只是不再弹通知。</p>
+          </div>
+
+          <!-- 列表显示在线人数开关 -->
+          <div class="live-notify-row">
+            <div class="setting-label">
+              <span data-i18n="live.showViewers">列表显示在线人数</span>
+              <span class="switch" id="showViewersSwitch" role="switch" aria-checked="true" tabindex="0">
+                <span class="switch-thumb"></span>
+              </span>
+            </div>
+            <p class="plugin-desc muted" data-i18n="live.showViewersDesc">直播列表里显示「🔥 N 人在线」徽标。关掉后徽标立即消失。</p>
+          </div>
+
+          <div class="live-add-row">
+            <select id="liveCategorySelect" class="live-select"></select>
+            <select id="livePlatformSelect" class="live-select"></select>
+            <input type="text" id="liveNameInput" class="live-input" data-i18n-ph="live.namePh" placeholder="主播名（如：真三微笑）">
+            <input type="text" id="liveUrlInput" class="live-input" data-i18n-ph="live.urlPh" placeholder="链接（如 https://live.douyin.com/86813176168）">
+            <button id="liveAddBtn" class="btn btn-primary live-add-btn" data-i18n="live.addMonitor" type="button">添加监控</button>
+          </div>
+
+          <div class="live-mgmt-row">
+            <button id="manageLiveCategoryBtn" class="btn-mini" data-i18n="live.manageCategory" type="button">⚙️ 管理分类</button>
+            <button id="manageLivePlatformBtn" class="btn-mini" data-i18n="live.managePlatform" type="button">⚙️ 管理平台</button>
+            <span class="plugin-desc muted" data-i18n="live.mgmtHint">分类可新建、重命名、删除、设置密码；上锁分类的条目不会在列表显示，选择该分类输入密码（或超级密码）可临时查看 10 秒，超时自动重新上锁。忘记密码可联系作者微信 zhensan688。</span>
+          </div>
+
+          <div class="live-hide-row">
+            <button id="hideLiveUrlBtn" class="hide-ad-btn" data-i18n="live.hideUrl" type="button">🔒 一键隐藏链接</button>
+            <button id="openTrashBtn" class="btn-mini" type="button">🗑 回收站</button>
+            <span class="plugin-desc muted" data-i18n="live.hideUrlDesc">隐藏后列表里的链接显示为「链接已隐藏」。</span>
+          </div>
+
+          <div class="live-list" id="liveList">
+            <div class="live-empty muted" data-i18n="live.empty">还没有添加直播间，选择类别和平台、输入主播名和链接后点「添加监控」</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 魔兽视频面板 -->
+      <div class="tab-panel" id="tab-videolist">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="video.title">魔兽视频作者</div>
+          <p class="plugin-desc" data-i18n="video.desc">添加你喜欢的魔兽视频作者，一键直达其主页观看视频。可自由添加、删除，可自定义分类并设置密码保护。</p>
+
+          <div class="live-add-row">
+            <select id="videoCategorySelect" class="live-select"></select>
+            <input type="text" id="videoNameInput" class="live-input" data-i18n-ph="video.namePh" placeholder="作者名字（如：天光云影解说）">
+            <input type="text" id="videoUrlInput" class="live-input" data-i18n-ph="video.urlPh" placeholder="主页链接（如 https://www.douyin.com/user/MS4wLjABAAAA...）">
+            <button id="videoAddBtn" class="btn btn-primary live-add-btn" data-i18n="video.addAuthor" type="button">添加作者</button>
+          </div>
+
+          <div class="live-mgmt-row">
+            <button id="manageVideoCategoryBtn" class="btn-mini" data-i18n="live.manageCategory" type="button">⚙️ 管理分类</button>
+            <span class="plugin-desc muted" data-i18n="live.mgmtHint">分类可新建、重命名、删除、设置密码；上锁分类的条目不会在列表显示，选择该分类输入密码（或超级密码）可临时查看 10 秒，超时自动重新上锁。忘记密码可联系作者微信 zhensan688。</span>
+          </div>
+
+          <div class="live-list" id="videoList">
+            <div class="live-empty muted" data-i18n="video.empty">还没有添加视频作者，输入作者名和主页链接后点「添加作者」</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 音乐面板 -->
+      <div class="tab-panel" id="tab-music">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="music.title">音乐</div>
+          <p class="plugin-desc" data-i18n="music.desc">加载本地音乐，支持随机播放、顺序播放、单曲循环；内置经典曲目《亡灵序曲》。</p>
+          <p class="plugin-desc muted" data-i18n="music.dragHint">加载完本地音乐后，可以自由拖拽调整顺序。</p>
+          <p class="plugin-desc music-promo" id="musicPromo">如果你喜欢听纯音乐，可以在汽水音乐里搜索：天光云影解说 记得点赞支持一下</p>
+          <button class="music-promo-toggle" id="musicPromoToggle" type="button" style="display:none">💡 支持作者 · 查看宣传</button>
+
+          <div class="music-toolbar">
+            <button class="btn btn-primary" id="musicLoadBtn" type="button" data-i18n="music.loadLocal">加载本地音乐</button>
+            <div class="music-modes" id="musicModeGroup">
+              <button class="music-mode-btn active" data-mode="order" type="button" data-i18n="music.modeOrder">顺序播放</button>
+              <button class="music-mode-btn" data-mode="random" type="button" data-i18n="music.modeRandom">随机播放</button>
+              <button class="music-mode-btn" data-mode="loop-one" type="button" data-i18n="music.modeLoopOne">单曲循环</button>
+            </div>
+          </div>
+
+          <div class="music-player">
+            <button class="music-btn" id="musicPrevBtn" type="button" data-i18n="music.prev">上一首</button>
+            <button class="music-btn music-play-btn" id="musicPlayBtn" type="button" data-i18n="music.play">播放</button>
+            <button class="music-btn" id="musicNextBtn" type="button" data-i18n="music.next">下一首</button>
+            <div class="music-progress">
+              <span class="music-time" id="musicCurTime">00:00</span>
+              <input type="range" id="musicSeek" class="music-seek" min="0" max="100" step="0.1" value="0">
+              <span class="music-time" id="musicTotalTime">00:00</span>
+            </div>
+            <div class="music-volume">
+              <span class="music-vol-icon">🔊</span>
+              <input type="range" id="musicVolume" class="music-vol" min="0" max="100" step="1" value="80">
+            </div>
+          </div>
+
+          <div class="music-now" id="musicNowPlaying"></div>
+
+          <div class="music-list" id="musicList"></div>
+        </section>
+      </div>
+
+      <!-- 单机AI面板 -->
+      <div class="tab-panel" id="tab-ai">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="ai.title">单机AI</div>
+          <p class="plugin-desc" data-i18n="ai.desc">修复单机无法创建AI地图，快速打开版本转换器与分辨率设置工具。</p>
+
+          <!-- 魔兽路径 -->
+          <div class="ai-section">
+            <div class="setting-label" data-i18n="ai.pathLabel">魔兽争霸3 路径（war3.exe）</div>
+            <div class="ai-path-row">
+              <input type="text" id="war3ExeInput" class="live-input" data-i18n-ph="ai.pathPh" placeholder="例如：C:\Program Files (x86)\mszb3bfwz\war3.exe">
+              <button class="btn-mini" id="war3ExeBrowseBtn" type="button" data-i18n="ai.browse">浏览</button>
+              <button class="btn-mini" id="war3ExeAutoBtn" type="button" data-i18n="ai.autoDetect">自动搜索</button>
+            </div>
+            <div id="aiPathInfo" class="range-hint muted"></div>
+            <p class="range-hint muted" data-i18n="ai.multiHint">如果你有多个魔兽争霸3，请自行指定其中 1 个即可。请选择魔兽根目录的 war3.exe，勿选 YY 文件夹下的。</p>
+          </div>
+
+          <!-- 修复AI地图 + 启动 -->
+          <div class="ai-section">
+            <div class="ai-title-row">
+              <div class="setting-label" data-i18n="ai.fixTitle">一键修复无法创建AI地图</div>
+              <button class="btn-mini" id="aiLaunchBtn" type="button" data-i18n="ai.launch">启动魔兽争霸3</button>
+            </div>
+            <button class="btn btn-primary" id="aiFixBtn" type="button" data-i18n="ai.fixBtn">一键修复AI地图</button>
+          </div>
+
+          <!-- 注入真三AI地图 -->
+          <div class="ai-section">
+            <div class="setting-label" data-i18n="ai.mapsTitle">一键注入真三AI地图</div>
+            <p class="plugin-desc muted" data-i18n="ai.mapsDesc">涵盖 V3.9D / 中法 / 群法 / AR / 天王练习图等，自动放入 Maps\zhensan688 文件夹（已存在则跳过）。</p>
+            <button class="btn btn-primary" id="aiMapsBtn" type="button" data-i18n="ai.mapsBtn">一键注入真三AI地图</button>
+          </div>
+
+          <!-- 魔兽工具 -->
+          <div class="ai-section">
+            <div class="setting-label" data-i18n="ai.toolsTitle">魔兽工具</div>
+            <div class="ai-tools-row">
+              <button class="btn btn-primary" id="aiOpenVersionBtn" type="button" data-i18n="ai.openVersion">打开魔兽版本转换器</button>
+              <button class="btn btn-primary" id="aiOpenResBtn" type="button" data-i18n="ai.openRes">修改魔兽分辨率</button>
+            </div>
+            <div id="aiToolsInfo" class="range-hint muted"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 改键面板 -->
+      <div class="tab-panel" id="tab-keybind">
+        <section class="panel plugin-panel">
+          <div class="panel-title keybind-panel-head">
+            <span data-i18n="keybind.title">改键与计时器（魔兽争霸3）</span>
+            <div class="keybind-tutorial-entry">
+              <span class="tutorial-search-hint">搜索：魔兽工具箱火速版教程</span>
+              <button class="btn-mini" id="keybindTutorialBtn" type="button" title="打开视频主页后，搜索「魔兽工具箱火速版教程」">查看视频教程</button>
+              <button class="btn-mini" id="keybindTutorialCopyBtn" type="button" title="复制视频主页链接，自行粘贴到浏览器打开">复制视频链接</button>
+            </div>
+          </div>
+          <div class="keybind-timer-grid">
+            <div class="keybind-col">
+              <div class="live-notify-row">
+                <div class="setting-label">
+                  <span data-i18n="keybind.enable">启用改键</span>
+                  <span class="switch" id="keybindSwitch" role="switch" aria-checked="false" tabindex="0"><span class="switch-thumb"></span></span>
+                </div>
+                <p class="plugin-desc muted" data-i18n="keybind.enableHint">开启后，进入魔兽争霸3时自动应用当前改键方案。若改键未生效，请重新点击开关（先关再开）。</p>
+              </div>
+
+              <div class="ai-section">
+                <div class="setting-label" data-i18n="keybind.scheme">改键方案</div>
+                <select id="keybindSchemeSelect" class="live-select"></select>
+                <p class="range-hint muted" data-i18n="keybind.schemeHint">内置 30 套方案（前 13 套为常用英雄预设，14-30 可自由自定义）。</p>
+                <div class="ai-title-row keybind-actions">
+                  <button class="btn-mini" id="keybindRenameBtn" type="button">重命名方案</button>
+                  <button class="btn-mini" id="keybindImportBtn" type="button">导入方案</button>
+                  <button class="btn-mini" id="keybindExportBtn" type="button">导出方案</button>
+                </div>
+              </div>
+
+              <div class="ai-section">
+                <div class="ai-title-row keybind-map-title">
+                  <button class="btn-mini" id="keybindAddRowBtn" type="button">+ 添加一行</button>
+                  <div class="setting-label" data-i18n="keybind.mapping">键位映射</div>
+                </div>
+                <p class="range-hint muted" data-i18n="keybind.mapHint">按 F 一键 VT 就写 H+V+T=F（H 用来防移动）：右侧选你实际按的键，左侧填要发出的动作。可加鼠标右键，如 A+鼠标右键=E；允许重复键，建议重复键之间加 200ms；延时不算键数，最多 6 个动作。</p>
+                <p class="range-hint muted">如果你要使用小键盘的 784512 物品栏改键，直接输入下面对应的键名即可，点击可复制单个：</p>
+                <div class="numpad-copy-row" id="numpadCopyRow">
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num7" title="复制 Num7">Num7</button>
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num8" title="复制 Num8">Num8</button>
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num4" title="复制 Num4">Num4</button>
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num5" title="复制 Num5">Num5</button>
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num1" title="复制 Num1">Num1</button>
+                  <button class="btn-mini numpad-copy" type="button" data-copy="Num2" title="复制 Num2">Num2</button>
+                </div>
+                <div class="deny-guide">
+                  <div class="deny-guide-head"><span class="deny-guide-badge">一键反补</span><span>也可以用来正补</span></div>
+                  <p class="range-hint muted">按 E 触发下面的动作就是一键反补（也可正补）。用完一键反补后，需要用鼠标左键快速框选自己的英雄，或者按两次 F1 重新选中自己，否则后续操作会落空。</p>
+                  <div class="deny-template-row">
+                    <code id="denyTemplateText">A+200ms+鼠标左键+200ms+200ms+200ms</code>
+                    <button class="btn-mini" id="denyTemplateCopyBtn" type="button">复制模板</button>
+                  </div>
+                  <p class="range-hint muted">示例：A+200ms+鼠标左键+200ms+200ms+200ms=E，按 E 就是一键反补。</p>
+                </div>
+                <div id="keybindMapList" class="keybind-map-list"></div>
+              </div>
+
+              <div class="plugin-status-row">
+                <span class="status-label" data-i18n="keybind.status">改键状态</span>
+                <span id="keybindStatus" class="status-dot status-off">未开启</span>
+              </div>
+
+              <div class="ai-title-row">
+                <button class="btn btn-mini" id="keybindResetBtn" type="button" data-i18n="keybind.reset">恢复当前方案默认</button>
+              </div>
+            </div>
+
+            <div class="timer-col">
+              <p class="plugin-desc" data-i18n="timer.desc">老地图没有游戏时间，此计时器显示游戏进行时间：游戏中按热键显示或隐藏，游戏关闭后自动消失。</p>
+
+              <div class="timer-card">
+                <div class="timer-card-head">
+                  <span class="setting-label" data-i18n="timer.enable">启用计时器</span>
+                  <span class="switch" id="timerSwitch" role="switch" aria-checked="false" tabindex="0"><span class="switch-thumb"></span></span>
+                </div>
+                <p class="plugin-desc muted" data-i18n="timer.enableHint">开启后，进入游戏按热键显示 / 隐藏计时；5 秒内只生效一次。</p>
+                <div class="timer-tip" role="note">
+                  <span class="timer-tip-badge">注意</span>
+                  <span class="timer-tip-text" data-i18n="timer.troubleshoot">如果计时器没有生效，请重新点击开关（先关后开）。</span>
+                </div>
+              </div>
+
+              <div class="timer-block">
+                <div class="setting-label" data-i18n="timer.hotkey">显示 / 隐藏计时热键</div>
+                <div class="timer-hotkey-actions">
+                  <button class="btn-mini" id="timerHotkeyBtn" type="button">Alt+P</button>
+                  <button class="btn-mini" id="timerHotkeyResetBtn" type="button" data-i18n="timer.hotkeyReset">恢复默认</button>
+                </div>
+                <p class="range-hint muted" id="timerHotkeyHint" data-i18n="timer.hotkeyHint">点击按钮后按下你的组合键即可修改（自动检测与其它热键的冲突）。</p>
+              </div>
+
+              <div class="timer-block timer-apply">
+                <div class="plugin-status-row">
+                  <span class="status-label" data-i18n="timer.status">计时器状态</span>
+                  <span id="timerStatus" class="status-dot status-off">未开启</span>
+                </div>
+                <button class="btn btn-primary" id="timerResetBtn" type="button" data-i18n="timer.reset">显示 / 隐藏计时</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 录制面板 -->
+      <div class="tab-panel" id="tab-record">
+        <section class="panel plugin-panel">
+          <div class="panel-title" data-i18n="record.title">魔兽争霸3录制（可以录制任何桌面与游戏）</div>
+          <p class="plugin-desc" data-i18n="record.desc">录制整个桌面（含游戏画面），支持自定义格式、帧率、分辨率与音频设备。水印可作为游戏时间证明，关闭水印后可作为任意录制工具使用。</p>
+
+          <div class="record-setting">
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.format">录制格式</span>
+              <select id="recordFormat" class="live-select">
+                <option value="mp4" selected>MP4（通用，推荐）</option>
+                <option value="mkv">MKV（无损封装）</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.fps">帧率</span>
+              <select id="recordFps" class="live-select">
+                <option value="30" selected>30 FPS</option>
+                <option value="60">60 FPS</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.res">分辨率</span>
+              <select id="recordRes" class="live-select">
+                <option value="1280x720" selected>720P（1280×720）</option>
+                <option value="1920x1080">1080P（1920×1080）</option>
+                <option value="2560x1440">2K（2560×1440）</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.quality">画质</span>
+              <select id="recordQuality" class="live-select">
+                <option value="low" selected>低（流畅）</option>
+                <option value="medium">中等（推荐）</option>
+                <option value="high">高（清晰）</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.audio">音频设备</span>
+              <select id="recordAudio" class="live-select">
+                <option value="none">不录制音频</option>
+                <option value="system">仅录制系统声音</option>
+                <option value="mic">仅录制麦克风声音</option>
+                <option value="both" selected>麦克风+桌面声音</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.saveDir">保存位置</span>
+              <div class="save-dir-row">
+                <span id="recordSaveDirText" class="save-dir-text" title="点击右侧按钮修改">默认（系统「视频」文件夹）</span>
+                <button id="recordChooseDirBtn" class="btn-mini" type="button">选择</button>
+                <button id="recordResetDirBtn" class="btn-mini" type="button" title="恢复默认保存位置">默认</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label" data-i18n="record.watermark">水印（时间证明）</span>
+              <label class="wm-switch">
+                <input type="checkbox" id="recordWatermark" checked>
+                <span class="wm-switch-text">开启水印</span>
+              </label>
+            </div>
+            <div class="setting-row" id="recordGammaRow">
+              <span class="setting-label">画面亮度</span>
+              <select id="recordGamma" class="live-select">
+                <option value="0">0.0（不调节）</option>
+                <option value="0.05">0.05</option>
+                <option value="0.1" selected>0.1（默认）</option>
+                <option value="0.15">0.15</option>
+                <option value="0.2">0.20</option>
+              </select>
+            </div>
+            <div id="recordGammaHint" class="setting-hint muted"></div>
+          </div>
+
+          <div class="record-status-row">
+            <span class="status-label" data-i18n="record.status">录制状态</span>
+            <span id="recordStatus" class="status-dot status-off" data-i18n="record.notRecording">未录制</span>
+          </div>
+
+          <div class="record-actions">
+            <button id="recordStartBtn" class="btn btn-primary" data-i18n="record.start" type="button">开始录制</button>
+            <button id="recordStopBtn" class="btn btn-danger" data-i18n="record.stop" type="button" disabled>停止录制</button>
+          </div>
+
+          <!-- 投稿信息卡（录制按钮下方，醒目） -->
+          <div class="contribute-card" id="contributeCard">
+            <div class="contribute-header">
+              <span class="contribute-title">📮 欢迎大家投稿魔兽争霸3精彩操作 / 高光时刻 / 搞笑镜头</span>
+              <button id="hideContributeBtn" class="hide-ad-btn" type="button">隐藏投稿</button>
+            </div>
+            <div class="contribute-body">
+              <div class="contribute-row">
+                <span class="contribute-label">投稿方式1（邮箱）</span>
+                <span class="contribute-value" id="contributeEmail">tianyunjieshuo@qq.com</span>
+                <button class="btn-mini" id="copyEmailBtn" type="button">复制</button>
+              </div>
+              <div class="contribute-row">
+                <span class="contribute-label">投稿方式2（QQ）</span>
+                <button class="btn-mini contribute-qq-btn" id="addQQBtn" type="button">点击加我 QQ：1660106432</button>
+                <button class="btn-mini" id="copyQQBtn" type="button">复制 QQ 号</button>
+              </div>
+              <p class="contribute-tip">请把视频压缩成 rar 或 zip 格式，发到 QQ、邮箱或我的微信（<span class="contribute-wechat" id="contributeWechat">zhensan688</span>，点击复制）。</p>
+              <p class="contribute-tip contribute-tip-hl">这样传过来的视频，画质不会有损失。</p>
+            </div>
+          </div>
+
+          <div id="recordInfo" class="muted"></div>
+        </section>
+      </div>
+
+      <!-- 广告区（主栏底部，可隐藏，方便录制教程） -->
+      <div class="main-ad-section" id="mainAdSection">
+        <div class="main-ad-header">
+          <span class="main-ad-title">🔥 我的业务 · 广告位招租</span>
+          <button id="hideAdBtn" class="hide-ad-btn" type="button">隐藏广告</button>
+        </div>
+        <div class="main-ad-body" id="mainAdBody">
+          <div class="ad-card" id="adCard" title="点击复制合作微信">
+            <div class="ad-tag">承接业务</div>
+            <ul class="ad-list">
+              <li>软件定制开发</li>
+              <li>承接小游戏开发 · Steam游戏开发 · 小程序搭建</li>
+              <li>项目咨询与评估</li>
+              <li>指定功能定制 · VIP版本定制</li>
+              <li>游戏集锦 · 高光时刻 · 视频剪辑</li>
+              <li>AI 视频制作</li>
+              <li>旅游视频 4K/8K 剪辑制作</li>
+              <li>聚会视频剪辑</li>
+              <li>企业宣传片</li>
+              <li>回忆录</li>
+              <li>抖音 · X · 小红书 · YouTube 账号代运营</li>
+              <li>短剧出海</li>
+              <li>机房与家庭 IP 搭建</li>
+              <li>打造个人IP（影响力）</li>
+            </ul>
+            <div class="ad-contact">合作联系：微信 zhensan688 · 天光云影解说</div>
+          </div>
+          <div class="ad-rent-card">
+            <div class="ad-rent-placeholder">广告位出租</div>
+            <div class="ad-rent-sub">优质广告位，位置醒目，欢迎合作洽谈</div>
+            <div class="ad-rent-contact">联系：微信 zhensan688</div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="footer">
+        <span>魔兽工具箱火速版 · 天光云影解说制作 · 您的赞助是我更新本软件的动力，非常感谢</span>
+      </footer>
+    </main>
+
+    <!-- ===== 右栏：固定侧栏（二维码 + 联系方式，始终可见） ===== -->
+    <aside class="side-col">
+      <button id="hideBtn" class="hide-btn" type="button">
+        <span class="hide-icon">◉</span>
+        <span id="hideBtnText">一键隐藏二维码与联系方式</span>
+      </button>
+
+      <section class="panel contact-panel" id="contactPanel">
+        <div class="panel-title">支持与联系</div>
+
+        <!-- 微信朋友圈宣传语 -->
+        <div class="wechat-notice">
+          <span class="wechat-notice-icon">📢</span>
+          <span class="wechat-notice-text">更多软件内测与更多新功能，可留意此微信朋友圈（微信 zhensan688）</span>
+        </div>
+
+        <!-- 国内用户区 -->
+        <div class="contact-section">
+          <div class="section-label">国内用户</div>
+
+          <div class="qr-card">
+            <img src="assets/sponsor-qr.png" alt="赞赏码">
+            <div class="qr-label">扫一扫赞助</div>
+          </div>
+
+          <div class="qr-card">
+            <img src="assets/friend-qr.png" alt="好友二维码">
+            <div class="qr-label">扫一扫加好友</div>
+          </div>
+        </div>
+
+        <!-- 联系方式区 -->
+        <div class="contact-section">
+          <div class="section-label">📮 联系方式</div>
+
+          <a class="contact-link" href="https://x.com/tianguangyun" target="_blank" rel="noopener">
+            <span class="contact-link-icon">𝕏</span>
+            <span class="contact-link-body">
+              <span class="contact-link-title">海外用户请用 X 联系</span>
+              <span class="contact-link-sub">私信我即可</span>
+            </span>
+            <span class="contact-link-arrow">›</span>
+          </a>
+
+          <div class="contact-item" data-copy="天光云影解说">
+            <span class="contact-item-label">微信公众号</span>
+            <span class="contact-item-value">天光云影解说</span>
+            <span class="contact-item-hint">点击复制 · 私信我即可</span>
+          </div>
+
+          <div class="contact-item" data-copy="zhensan688">
+            <span class="contact-item-label">联系微信</span>
+            <span class="contact-item-value">zhensan688</span>
+            <span class="contact-item-hint">点击复制</span>
+          </div>
+
+          <div class="contact-item" data-copy="tianyunjieshuo666">
+            <span class="contact-item-label">备用微信</span>
+            <span class="contact-item-value">tianyunjieshuo666</span>
+            <span class="contact-item-hint">点击复制</span>
+          </div>
+        </div>
+
+        <!-- 海外用户赞助区 -->
+        <div class="contact-section">
+          <div class="section-label">🌍 海外用户赞助</div>
+
+          <div class="overseas-warning">
+            ⚠️ 请先在 X 私信确认，再转账
+          </div>
+
+          <div class="qr-card">
+            <img src="assets/okx-qr.png" alt="欧易收款码">
+            <div class="qr-label">欧易 OKX 收款码</div>
+          </div>
+
+          <div class="qr-card">
+            <img src="assets/binance-qr.png" alt="币安收款码">
+            <div class="qr-label">币安 Binance 收款码</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-overlay" id="settingsModal" style="display:none">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title" data-i18n="settings.title">设置</div>
+      <div class="modal-body">
+        <div>
+          <div class="setting-label" data-i18n="settings.language">语言设置</div>
+          <div class="language-options" id="languageOptions">
+            <div class="language-option" data-lang="zh-CN"><span class="lang-radio"></span><span class="lang-name">简体中文</span></div>
+            <div class="language-option" data-lang="zh-TW"><span class="lang-radio"></span><span class="lang-name">繁體中文</span></div>
+            <div class="language-option" data-lang="en"><span class="lang-radio"></span><span class="lang-name">English</span></div>
+            <div class="language-option" data-lang="ru"><span class="lang-radio"></span><span class="lang-name">Русский</span></div>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label" data-i18n="settings.minimizeToTray">最小化到托盘</span>
+          <span class="switch" id="minimizeTraySwitch" role="switch" aria-checked="true" tabindex="0"><span class="switch-thumb"></span></span>
+        </div>
+        <div class="range-hint muted" data-i18n="settings.minimizeToTrayHint">点击最小化按钮时隐藏到托盘，而非仅最小化到任务栏</div>
+        <div class="setting-row">
+          <span class="setting-label" data-i18n="settings.autoStart">开机自启</span>
+          <span class="switch" id="settingsAutoStartSwitch" role="switch" aria-checked="false" tabindex="0"><span class="switch-thumb"></span></span>
+        </div>
+        <div class="modal-actions" style="margin-top:16px">
+          <button class="btn-mini" id="viewChangelogBtn" type="button" data-i18n="settings.viewChangelog">查看更新日志</button>
+          <button class="btn-mini" id="viewTutorialBtn" type="button" data-i18n="settings.viewTutorial">查看使用教程</button>
+          <button class="btn-mini" id="checkUpdateBtn" type="button" data-i18n="settings.checkUpdate">检查更新</button>
+          <button class="btn-mini" id="viewPerfBtn" type="button" data-i18n="settings.viewPerf">性能诊断</button>
+          <button class="btn-mini" id="viewDisclaimerBtn" type="button" data-i18n="settings.disclaimer">免责声明</button>
+        </div>
+        <div id="checkUpdateLink" class="range-hint muted" style="display:none; margin-top:8px; word-break:break-all; user-select:all"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="settingsCloseBtn" type="button" data-i18n="common.close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 使用教程弹窗 -->
+  <div class="modal-overlay" id="tutorialModal" style="display:none">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title" data-i18n="tutorial.title">使用教程</div>
+      <div class="modal-body">
+        <div class="tutorial-content" id="tutorialContent"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="tutorialCloseBtn" type="button" data-i18n="common.close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 性能诊断弹窗 -->
+  <div class="modal-overlay" id="perfModal" style="display:none">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title" data-i18n="perf.title">性能诊断</div>
+      <div class="modal-body">
+        <p class="plugin-desc muted" data-i18n="perf.desc">以下是后台任务执行统计，用于定位 CPU 占用来源。若某项「次数」持续增长且「平均耗时」很高，说明它在耗 CPU。</p>
+        <div id="perfTable" class="perf-table"></div>
+        <div id="perfSummary" class="range-hint muted"></div>
+        <p class="range-hint muted" style="margin-top:8px">💡 不使用本软件时，直接点右上角「最小化」隐藏到托盘即可，后台几乎不占用 CPU。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="perfCloseBtn" type="button" data-i18n="common.close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 免责声明弹窗 -->
+  <div class="modal-overlay" id="disclaimerModal" style="display:none">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title">免责声明</div>
+      <div class="modal-body disclaimer-body">
+        <div class="disclaimer-text">
+          <p class="disclaimer-highlight">⚠️ 重要提示：您下载、安装或使用本软件，即代表您已阅读、充分理解并同意本免责声明的全部条款。如您觉得本软件不适合您，请立即停止使用并卸载本软件。</p>
+          <p>1、本软件（魔兽工具箱）为个人免费开发的游戏辅助工具，仅供学习、交流与个人娱乐使用，严禁用于任何商业用途或违法违规活动。</p>
+          <p>2、本软件不包含、不提供任何游戏本体、破解程序或盗版资源。用户须自行购买并安装正版《魔兽争霸3》，使用本软件即表示其已拥有合法授权的游戏副本。</p>
+          <p>3、本软件提供的显蓝、拉视野、消延迟、技能冷却显示、血条优化等功能，仅作用于游戏画面显示层与本地操作体验，不读取、不修改游戏核心数据与对战逻辑，不具备任何作弊、外挂或破坏游戏公平性的能力。</p>
+          <p>4、本软件部分功能需向游戏安装目录写入配置文件，或向游戏进程注入动态链接库（DLL）。用户应在充分了解并自愿接受相关风险后使用，并自行做好重要数据的备份。</p>
+          <p>5、因使用本软件所产生的一切后果（包括但不限于游戏账号被限制或封禁、游戏数据损坏或丢失、操作系统故障、第三方平台策略调整导致功能失效等），均由用户自行承担；开发者不承担任何直接或间接的法律责任。</p>
+          <p>6、本软件可能因游戏版本更新、第三方对战平台（如 11 平台、KK 平台等）规则变化而部分或全部失效，开发者不承诺功能的永久可用性，亦不承担因此产生的任何责任。</p>
+          <p>7、本软件尊重并保护用户隐私，不收集、不上传用户的个人身份信息、游戏账号、聊天记录等敏感数据；软件内的网络请求仅用于版本检查、资源下载与用户主动开启的直播状态监测。</p>
+          <p>8、本软件为个人作品，开发者保留在不另行通知的情况下随时修改、更新、暂停或终止本软件及相关服务的权利。</p>
+          <p>9、用户下载、安装或使用本软件，即视为已阅读、充分理解并同意本免责声明的全部条款。如不同意本声明任何内容，请立即停止使用并卸载本软件。</p>
+          <p>10、本免责声明未尽事宜，依照中华人民共和国相关法律法规执行；如本声明任何条款被认定为无效，不影响其余条款的效力。</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="disclaimerAgreeBtn" type="button">我已阅读并知晓</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="showSideBtn" class="show-side-btn" type="button" style="display:none">◉ 显示侧栏</button>
+
+  <!-- 回收站弹窗 -->
+  <div class="modal-overlay" id="trashModal" style="display:none">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title">🗑 回收站</div>
+      <div class="modal-body">
+        <p class="plugin-desc muted">删除的直播间会先进入回收站，在这里可以恢复；只有点「彻底删除」才会真正消失，删除后无法找回。</p>
+        <div id="trashList" class="live-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="trashCloseBtn" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="schemeRenameModal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title">重命名改键方案</div>
+      <div class="modal-body">
+        <p class="plugin-desc muted">修改当前选中方案的名字，映射内容不会改变。</p>
+        <input class="live-input" id="schemeRenameInput" type="text" maxlength="20" placeholder="例如：我的曹操" style="width:100%; margin-top:10px;">
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="schemeRenameCancelBtn" type="button">取消</button>
+        <button class="btn btn-primary" id="schemeRenameConfirmBtn" type="button">确定重命名</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="keybind-ctx-menu" id="keybindCtxMenu">
+    <button class="keybind-ctx-item" id="keybindCtxPaste" type="button">粘贴</button>
+  </div>
+  <div id="toast" class="toast"></div>
+  <button id="backToTopBtn" class="back-to-top" type="button" title="返回顶部">↑</button>
+  <script src="i18n.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

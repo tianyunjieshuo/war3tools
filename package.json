@@ -1,0 +1,54 @@
+{
+  "name": "war3tools",
+  "version": "6.0.1",
+  "description": "魔兽工具箱火速版 - 天光云影解说",
+  "main": "src/main.js",
+  "author": "天光云影解说",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.tianyunying.war3tools",
+    "productName": "魔兽工具箱火速版丨天光云影解说",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "src/assets/.superpass.json",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/assets/icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "魔兽工具箱火速版丨天光云影解说",
+      "perMachine": true,
+      "multiLanguageInstaller": true,
+      "installerLanguages": ["en_US", "zh_CN", "zh_TW", "ru_RU"],
+      "displayLanguageSelector": true,
+      "include": "build/installer.nsh"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {}
+}

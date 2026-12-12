@@ -1,0 +1,43 @@
+# 依赖与构建产物（安装包走 GitHub/Gitee Releases，不进仓库）
+node_modules/
+dist/
+out/
+build/*
+!build/installer.nsh
+
+# 私有核心：超级密码哈希、核心源码、逆向资料、签名材料，绝不公开
+src/assets/.superpass.json
+src/csrc/
+ref/
+injector.c
+jishi_small.jpg
+private/
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+
+# 核心二进制：公开仓库不放，构建时从私有 Release 取回并校验 SHA256
+src/assets/keyagent.exe
+src/assets/injector.exe
+src/assets/W3ManaBars.dll
+src/assets/W3ManaBars.mix
+src/assets/ffmpeg.exe
+src/assets/plugins/
+src/assets/warcrafthelper/
+
+# 日志、临时文件、用户配置
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# 运行时生成的用户数据（本地配置在 %APPDATA%\war3tools，不在此目录）
+war3key_active.txt
+war3key_diag.log
+config*.json
+!package.json
+!package-lock.json
+!version.json
