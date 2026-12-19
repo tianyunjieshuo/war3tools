@@ -32,7 +32,7 @@
 
   <div class="titlebar">
     <span class="titlebar-brand">魔兽工具箱火速版丨天光云影解说</span>
-    <span class="titlebar-ver" id="versionBadge">当前版本：V6.0.1</span>
+    <span class="titlebar-ver" id="versionBadge">当前版本：V6.0.2</span>
     <button class="titlebar-settings" id="settingsBtn" type="button" title="设置">⚙ <span>设置</span></button>
   </div>
 
@@ -49,6 +49,7 @@
         <span class="upgrade-text" data-i18n="upgrade.text">获取更多新功能，请及时升级至最新版：</span>
         <button class="upgrade-btn" id="upgradeTencentBtn" type="button" data-i18n="upgrade.tencent">腾讯文档</button>
         <button class="upgrade-btn" id="upgradeFeishuBtn" type="button" data-i18n="upgrade.feishu">飞书文档</button>
+        <button class="upgrade-btn" id="upgradeTutorialBtn" type="button" data-i18n="upgrade.tutorial">使用教程</button>
         <button class="upgrade-btn upgrade-hide-btn" id="upgradeHideBtn" type="button" data-i18n="upgrade.hide">点击隐藏</button>
         <span class="upgrade-link" id="upgradeLink" style="display:none"></span>
       </div>
@@ -73,9 +74,35 @@
 
       <!-- 显蓝功能面板 -->
       <div class="tab-panel active" id="tab-mana">
+        <div id="pluginAlert" class="plugin-alert" style="display:none">
+          <div class="plugin-alert-main">
+            <div class="plugin-alert-title" id="pluginAlertTitle"></div>
+            <div class="plugin-alert-detail" id="pluginAlertDetail"></div>
+          </div>
+          <div class="plugin-alert-actions">
+            <button id="pluginAlertFixBtn" class="btn plugin-alert-btn" data-i18n="health.fix">一键修复</button>
+            <button id="pluginAlertAckBtn" class="btn plugin-alert-btn plugin-alert-ghost" data-i18n="health.ignore">忽略</button>
+          </div>
+        </div>
         <div class="mana-top-row">
           <section class="panel">
-            <div class="panel-title" data-i18n="mana.statusTitle">运行状态</div>
+            <div class="panel-title status-panel-head">
+              <span data-i18n="mana.statusTitle">运行状态</span>
+              <span class="head-switches">
+                <span class="head-switch">
+                  <span class="head-switch-label" data-i18n="mana.enableLabel">开启显蓝</span>
+                  <span class="switch on" id="manaSwitch" role="switch" aria-checked="true" tabindex="0">
+                    <span class="switch-thumb"></span>
+                  </span>
+                </span>
+                <span class="head-switch">
+                  <span class="head-switch-label" data-i18n="hp.enableLabel">开启显血</span>
+                  <span class="switch on" id="hpSwitch" role="switch" aria-checked="true" tabindex="0">
+                    <span class="switch-thumb"></span>
+                  </span>
+                </span>
+              </span>
+            </div>
             <div class="status-row">
               <div class="status-item">
                 <span class="status-label" data-i18n="mana.war3">魔兽争霸3</span>
@@ -85,9 +112,18 @@
                 <span class="status-label" data-i18n="mana.manaBar">显蓝</span>
                 <span id="deployStatus" class="status-dot status-off">未开启</span>
               </div>
+              <div class="status-item">
+                <span class="status-label" data-i18n="mana.hpBar">显血</span>
+                <span id="hpStatus" class="status-dot status-off">未开启</span>
+              </div>
+              <div class="status-item">
+                <span class="status-label">显蓝冲突检测</span>
+                <button id="manaConflictBtn" class="status-dot status-off mana-conflict-btn" type="button" aria-pressed="false">已关闭</button>
+              </div>
             </div>
             <div id="statusInfo" class="muted"></div>
             <button id="killWar3Btn" class="btn btn-danger" data-i18n="mana.killWar3">强制关闭魔兽争霸3</button>
+            <p class="range-hint mana-support-note">注：显蓝和显血均支持魔兽1.20E、1.24E、1.27</p>
             <div class="preview-block">
               <div class="preview-title" data-i18n="common.preview">效果预览</div>
               <div class="preview-grid">
@@ -148,28 +184,16 @@
           </div>
         </section>
 
-        <section class="panel">
-          <div class="panel-title" data-i18n="mana.sysSettings">系统设置</div>
-          <div class="setting-block">
-            <div class="setting-label">
-              <span data-i18n="mana.autoStart">开机自动启动</span>
-              <span class="switch" id="autoStartSwitch" role="switch" aria-checked="false" tabindex="0">
-                <span class="switch-thumb"></span>
-              </span>
-            </div>
-            <div class="range-hint muted" data-i18n="mana.autoStartHint">开启后，电脑开机自动运行本软件并开启显蓝</div>
-          </div>
-        </section>
-
         <section class="panel" id="settingsResetPanel">
           <div class="settings-reset-header">
             <span class="settings-reset-title" data-i18n="mana.resetTitle">⚙️ 设置与恢复</span>
             <button id="hideSettingsResetBtn" class="hide-ad-btn" type="button">隐藏</button>
           </div>
           <div class="settings-reset-body">
-            <button id="resetSettingsBtn" class="btn btn-primary" type="button" data-i18n="mana.resetSettings">恢复初始设置（视频与直播链接不变）</button>
+            <button id="resetSettingsBtn" class="btn btn-primary" type="button" data-i18n="mana.resetSettings">恢复初始设置（视频链接/直播链接/新建的改键方案不变）</button>
             <button id="factoryResetBtn" class="btn btn-danger" type="button" data-i18n="mana.factoryReset">一键恢复最原始的预设</button>
-            <div class="range-hint muted" data-i18n="mana.resetHint">「恢复初始设置」重置各项参数，但保留视频作者与直播链接；「一键恢复原始预设」会删除所有改动，回到首次安装状态。</div>
+            <div class="settings-reset-warning" data-i18n="mana.factoryWarning">⚠️ 注意：一键恢复最原始的预设，会把你「自己添加的视频链接、直播链接以及新建的改键方案」全部清除。</div>
+            <div class="range-hint muted" data-i18n="mana.resetHint">「恢复初始设置」会重置各项参数，但保留：魔兽视频标签页里的视频链接、直播监控标签页里的直播链接，以及你在改键与计时器中新建的改键方案；「一键恢复最原始的预设」会删除所有自定义内容，回到首次安装状态。</div>
           </div>
         </section>
       </div>
@@ -177,7 +201,17 @@
       <!-- 消延迟功能面板 -->
       <div class="tab-panel" id="tab-mhcd">
         <section class="panel plugin-panel">
-          <div class="panel-title" data-i18n="mhcd.title">消延迟工具</div>
+          <div class="panel-title status-panel-head">
+            <span data-i18n="mhcd.title">消延迟工具</span>
+            <span class="head-switches">
+              <span class="head-switch">
+                <span class="head-switch-label" data-i18n="mhcd.enableLabel">开启消延迟</span>
+                <span class="switch" id="mhcdSwitch" role="switch" aria-checked="false" tabindex="0">
+                  <span class="switch-thumb"></span>
+                </span>
+              </span>
+            </span>
+          </div>
           <p class="plugin-desc" data-i18n="mhcd.desc">进游戏后按 <b>F5</b> 开启消延迟，降低操作延迟、提升手感。</p>
           <div class="preview-block">
             <div class="preview-title" data-i18n="common.preview">效果预览</div>
@@ -189,15 +223,24 @@
             <span class="status-label" data-i18n="mhcd.status">消延迟</span>
             <span id="mhcdStatus" class="status-dot status-off">未开启</span>
           </div>
-          <button class="btn btn-primary" data-plugin="mhcd" data-i18n="mhcd.enable" type="button">一键开启消延迟</button>
         </section>
       </div>
 
       <!-- 技能CD功能面板 -->
       <div class="tab-panel" id="tab-skillcd">
         <section class="panel plugin-panel">
-          <div class="panel-title" data-i18n="skillcd.title">魔兽RPG显示技能CD</div>
-          <p class="plugin-desc" data-i18n="skillcd.desc">在技能图标上显示冷却倒计时，适合真三国无双等大部分RPG地图，实测KK平台自建房与11平台天梯真三均可使用。</p>
+          <div class="panel-title status-panel-head">
+            <span data-i18n="skillcd.title">魔兽RPG显示技能CD</span>
+            <span class="head-switches">
+              <span class="head-switch">
+                <span class="head-switch-label" data-i18n="skillcd.enableLabel">开启技能CD</span>
+                <span class="switch" id="skillcdSwitch" role="switch" aria-checked="false" tabindex="0">
+                  <span class="switch-thumb"></span>
+                </span>
+              </span>
+            </span>
+          </div>
+          <p class="plugin-desc" data-i18n="skillcd.desc">在技能图标上显示冷却倒计时，适合真三国无双等大部分RPG地图，广泛适用于常见对战平台。</p>
           <div class="preview-block">
             <div class="preview-title" data-i18n="common.preview">效果预览</div>
             <div class="preview-grid">
@@ -209,14 +252,23 @@
             <span class="status-label" data-i18n="skillcd.status">技能CD</span>
             <span id="skillcdStatus" class="status-dot status-off">未开启</span>
           </div>
-          <button class="btn btn-primary" data-plugin="skillcd" data-i18n="skillcd.enable" type="button">一键开启技能CD</button>
         </section>
       </div>
 
       <!-- 防崩溃功能面板 -->
       <div class="tab-panel" id="tab-anticrash">
         <section class="panel plugin-panel">
-          <div class="panel-title" data-i18n="anticrash.title">防崩溃补丁</div>
+          <div class="panel-title status-panel-head">
+            <span data-i18n="anticrash.title">防崩溃补丁</span>
+            <span class="head-switches">
+              <span class="head-switch">
+                <span class="head-switch-label" data-i18n="anticrash.enableLabel">开启防崩溃</span>
+                <span class="switch" id="anticrashSwitch" role="switch" aria-checked="false" tabindex="0">
+                  <span class="switch-thumb"></span>
+                </span>
+              </span>
+            </span>
+          </div>
           <p class="plugin-desc" data-i18n="anticrash.desc">防止拉视野、放大镜头后导致游戏崩溃闪退。</p>
           <div class="preview-block">
             <div class="preview-title" data-i18n="common.preview">效果预览</div>
@@ -228,14 +280,23 @@
             <span class="status-label" data-i18n="anticrash.status">防崩溃</span>
             <span id="anticrashStatus" class="status-dot status-off">未开启</span>
           </div>
-          <button class="btn btn-primary" data-plugin="anticrash" data-i18n="anticrash.enable" type="button">一键开启防崩溃</button>
         </section>
       </div>
 
       <!-- 拉视野功能面板 -->
       <div class="tab-panel" id="tab-camera">
         <section class="panel plugin-panel">
-          <div class="panel-title" data-i18n="camera.title">拉视野（镜头缩放）</div>
+          <div class="panel-title status-panel-head">
+            <span data-i18n="camera.title">拉视野（镜头缩放）</span>
+            <span class="head-switches">
+              <span class="head-switch">
+                <span class="head-switch-label" data-i18n="camera.enableLabel">开启拉视野</span>
+                <span class="switch" id="cameraSwitch" role="switch" aria-checked="false" tabindex="0">
+                  <span class="switch-thumb"></span>
+                </span>
+              </span>
+            </span>
+          </div>
           <p class="plugin-desc" data-i18n="camera.desc">进游戏后按 <b>Alt + →</b> 拉远镜头、<b>Alt + ←</b> 拉近镜头，六档循环：1650 / 1850 / 2100 / 2600 / 2850 / 3100。</p>
           <img src="assets/camera-guide.png" alt="拉视野操作示意：Alt + → 拉远，Alt + ← 拉近" class="camera-guide-img">
           <div class="preview-block">
@@ -250,7 +311,6 @@
             <span class="status-label" data-i18n="camera.status">拉视野</span>
             <span id="cameraStatus" class="status-dot status-off">未开启</span>
           </div>
-          <button class="btn btn-primary" data-plugin="camera" data-i18n="camera.enable" type="button">一键开启拉视野</button>
         </section>
       </div>
 
@@ -259,7 +319,7 @@
         <section class="panel plugin-panel">
           <div class="panel-title res-title-row">
             <span data-i18n="res.title">资源下载</span>
-            <button class="btn-mini" id="resHideNetdiskNamesBtn" type="button" title="录制教程时可隐藏「百度网盘」「夸克网盘」字样">隐藏网盘名称</button>
+            <button class="btn-mini" id="resHideNetdiskNamesBtn" type="button" title="隐藏 / 显示「腾讯文档」「飞书文档」「百度网盘」「夸克网盘」字样">隐藏/显示</button>
           </div>
           <p class="plugin-desc muted" data-i18n="res.desc">常用资源一览，所有资源都在下方统一下载。</p>
 
@@ -276,11 +336,12 @@
             <button class="btn-mini netdisk-hide-btn" id="resHideLatestEntryBtn" data-hide-entry="latestCard" type="button" title="录制教程时隐藏整行">隐藏</button>
           </div>
 
+          <div class="resource-info-grid">
           <div class="resource-item resource-item-info">
             <span class="resource-icon">🎮</span>
             <span class="resource-body">
               <span class="resource-title" data-i18n="res.war3Title">魔兽争霸3 下载（1.24E 完美版）</span>
-              <span class="resource-sub" data-i18n="res.war3Sub">稳定 1.24E 版本，支持显蓝、拉视野等全部功能</span>
+              <span class="resource-sub" data-i18n="res.war3Sub">配合本软件，可以实现显蓝/拉视野等全部功能</span>
             </span>
           </div>
 
@@ -314,6 +375,7 @@
               <span class="resource-title" data-i18n="res.oldMapsTitle">真三旧地图下载</span>
               <span class="resource-sub" data-i18n="res.oldMapsSub">历史版本真三地图合集</span>
             </span>
+          </div>
           </div>
 
           <div class="resource-item resource-item-netdisk" id="netdiskCard">
@@ -396,6 +458,11 @@
             <button id="hideLiveUrlBtn" class="hide-ad-btn" data-i18n="live.hideUrl" type="button">🔒 一键隐藏链接</button>
             <button id="openTrashBtn" class="btn-mini" type="button">🗑 回收站</button>
             <span class="plugin-desc muted" data-i18n="live.hideUrlDesc">隐藏后列表里的链接显示为「链接已隐藏」。</span>
+            <div class="live-recommend" id="liveRecommendBox">
+              <button id="liveRecommendBtn" class="live-recommend-btn" type="button" title="点击隐藏推荐">真三主播推荐，微信搜索：真三北极熊。</button>
+              <button id="liveRecommendHideBtn" class="btn-mini live-recommend-hide-btn" type="button" title="隐藏推荐">隐藏</button>
+              <button id="liveRecommendShowBtn" class="btn-mini live-recommend-show-btn" type="button" title="显示推荐" style="display:none">推荐</button>
+            </div>
           </div>
 
           <div class="live-list" id="liveList">
@@ -463,6 +530,15 @@
 
           <div class="music-now" id="musicNowPlaying"></div>
 
+          <div class="music-hotkey-block">
+            <div class="setting-label">游戏内暂停 / 继续音乐快捷键</div>
+            <div class="timer-hotkey-actions">
+              <button class="btn-mini" id="musicHotkeyBtn" type="button">Alt+M</button>
+              <button class="btn-mini" id="musicHotkeyResetBtn" type="button">恢复默认</button>
+            </div>
+            <p class="range-hint muted" id="musicHotkeyHint">魔兽里直接按 Alt+M 即可暂停或继续音乐；点击按钮可自定义，不能与改键切换、计时器快捷键重复。</p>
+          </div>
+
           <div class="music-list" id="musicList"></div>
         </section>
       </div>
@@ -482,7 +558,7 @@
               <button class="btn-mini" id="war3ExeAutoBtn" type="button" data-i18n="ai.autoDetect">自动搜索</button>
             </div>
             <div id="aiPathInfo" class="range-hint muted"></div>
-            <p class="range-hint muted" data-i18n="ai.multiHint">如果你有多个魔兽争霸3，请自行指定其中 1 个即可。请选择魔兽根目录的 war3.exe，勿选 YY 文件夹下的。</p>
+            <p class="range-hint muted" data-i18n="ai.multiHint">如果你有多个魔兽争霸3，请自行指定其中 1 个即可。请选择魔兽根目录的 war3.exe。</p>
           </div>
 
           <!-- 修复AI地图 + 启动 -->
@@ -531,27 +607,68 @@
                   <span data-i18n="keybind.enable">启用改键</span>
                   <span class="switch" id="keybindSwitch" role="switch" aria-checked="false" tabindex="0"><span class="switch-thumb"></span></span>
                 </div>
-                <p class="plugin-desc muted" data-i18n="keybind.enableHint">开启后，进入魔兽争霸3时自动应用当前改键方案。若改键未生效，请重新点击开关（先关再开）。</p>
+                <p class="plugin-desc muted" data-i18n="keybind.enableHint">开启后，进入魔兽争霸3时自动应用当前改键方案。若改键未生效，请重新点击开关（先关再开），或在游戏里用快捷键（Alt+F6）切换一下改键方案。</p>
+              </div>
+
+              <div class="ai-section">
+                <div class="setting-label">游戏目录（每个目录对应一款游戏）</div>
+                <select id="keybindGroupSelect" class="live-select"></select>
+                <div class="keybind-actions keybind-group-actions">
+                  <button class="btn-mini keybind-action-btn" id="keybindGroupAddBtn" type="button">新建目录</button>
+                  <button class="btn-mini keybind-action-btn" id="keybindGroupRenameBtn" type="button">重命名目录</button>
+                  <button class="btn-mini keybind-action-btn" id="keybindGroupDeleteBtn" type="button">删除目录</button>
+                </div>
+                <p class="range-hint muted">最多 20 个游戏目录（可重命名/删除），每个目录独立 60 套方案。游戏内只按当前选中的目录切换改键，其它没选中的目录不生效。</p>
               </div>
 
               <div class="ai-section">
                 <div class="setting-label" data-i18n="keybind.scheme">改键方案</div>
                 <select id="keybindSchemeSelect" class="live-select"></select>
-                <p class="range-hint muted" data-i18n="keybind.schemeHint">内置 30 套方案（前 13 套为常用英雄预设，14-30 可自由自定义）。</p>
-                <div class="ai-title-row keybind-actions">
-                  <button class="btn-mini" id="keybindRenameBtn" type="button">重命名方案</button>
-                  <button class="btn-mini" id="keybindImportBtn" type="button">导入方案</button>
-                  <button class="btn-mini" id="keybindExportBtn" type="button">导出方案</button>
+                <p class="range-hint muted" data-i18n="keybind.schemeHint">内置 60 套方案（前 13 套为常用英雄预设，14-60 可自由自定义）。</p>
+                <div class="keybind-action-card">
+                  <div class="keybind-action-group">
+                    <div class="keybind-action-label">批量导入</div>
+                    <div class="keybind-actions keybind-bulk-actions">
+                      <button class="btn-mini keybind-action-btn" id="keybindBatchImportBtn" type="button">一键导入其他软件的方案</button>
+                      <button class="btn-mini keybind-action-btn" id="keybindLocalImportBtn" type="button">本机改键一键导入</button>
+                    </div>
+                  </div>
+                  <div class="keybind-action-divider"></div>
+                  <div class="keybind-action-group">
+                    <div class="keybind-action-label">当前方案管理</div>
+                    <div class="keybind-actions keybind-scheme-actions">
+                      <button class="btn-mini keybind-action-btn" id="keybindRenameBtn" type="button">重命名方案</button>
+                      <button class="btn-mini keybind-action-btn keybind-danger-btn" id="keybindDeleteBtn" type="button">删除当前方案</button>
+                      <button class="btn-mini keybind-action-btn" id="keybindImportBtn" type="button">手动导入方案</button>
+                      <button class="btn-mini keybind-action-btn" id="keybindExportBtn" type="button">导出当前方案</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="keybind-import-tips">
+                  <p><strong>一键导入</strong>：导入所选文件夹第一层方案到当前游戏目录（子文件夹不导入）。</p>
+                  <p><strong>本机导入</strong>：自动搜索本机已有改键方案并导入当前游戏目录。</p>
+                  <p><strong>手动导入</strong>：一次最多选择 60 个文件（支持 .ini、.json 和本软件加密 .w3kb）。</p>
+                  <p><strong>导出当前方案</strong>：加密导出当前游戏目录的全部方案，仅本软件可识别与使用。</p>
+                </div>
+                <p class="range-hint muted" id="keybindImportHint"></p>
+                <div class="keybind-hotkey-box">
+                  <div class="setting-label">切换改键快捷键（游戏内）</div>
+                  <div class="timer-hotkey-actions">
+                    <button class="btn-mini" id="keybindHotkeyBtn" type="button">Alt+F6</button>
+                    <button class="btn-mini" id="keybindHotkeyResetBtn" type="button">恢复默认</button>
+                  </div>
+                  <p class="range-hint muted" id="keybindHotkeyHint">游戏内按 <strong>Alt+F6</strong> 切换改键方案，遇到空方案会自动跳过；点击按钮可自定义，不能与计时器/音乐快捷键重复。</p>
                 </div>
               </div>
 
-              <div class="ai-section">
-                <div class="ai-title-row keybind-map-title">
-                  <button class="btn-mini" id="keybindAddRowBtn" type="button">+ 添加一行</button>
+              <div class="ai-section keybind-map-section">
+                <div class="keybind-map-title">
                   <div class="setting-label" data-i18n="keybind.mapping">键位映射</div>
+                  <button class="btn-mini keybind-add-row-btn" id="keybindAddRowBtn" type="button">＋ 添加一行</button>
                 </div>
-                <p class="range-hint muted" data-i18n="keybind.mapHint">按 F 一键 VT 就写 H+V+T=F（H 用来防移动）：右侧选你实际按的键，左侧填要发出的动作。可加鼠标右键，如 A+鼠标右键=E；允许重复键，建议重复键之间加 200ms；延时不算键数，最多 6 个动作。</p>
+                <p class="range-hint muted" data-i18n="keybind.mapHint">按F一键VT，就写V+T=F：右侧选你实际按的键，左侧填要发出的动作。可加鼠标右键，如 A+鼠标右键=E；允许重复键，建议重复键之间加 200ms；延时不算键数，最多 6 个动作。</p>
                 <p class="range-hint muted">如果你要使用小键盘的 784512 物品栏改键，直接输入下面对应的键名即可，点击可复制单个：</p>
+                <p class="range-hint muted">记得使用 Ctrl+V 的形式，把数字键复制到改键框里。</p>
                 <div class="numpad-copy-row" id="numpadCopyRow">
                   <button class="btn-mini numpad-copy" type="button" data-copy="Num7" title="复制 Num7">Num7</button>
                   <button class="btn-mini numpad-copy" type="button" data-copy="Num8" title="复制 Num8">Num8</button>
@@ -577,8 +694,8 @@
                 <span id="keybindStatus" class="status-dot status-off">未开启</span>
               </div>
 
-              <div class="ai-title-row">
-                <button class="btn btn-mini" id="keybindResetBtn" type="button" data-i18n="keybind.reset">恢复当前方案默认</button>
+              <div class="ai-title-row keybind-reset-row">
+                <button class="btn btn-mini keybind-action-btn" id="keybindResetBtn" type="button" data-i18n="keybind.reset">恢复当前方案默认</button>
               </div>
             </div>
 
@@ -642,7 +759,8 @@
             <div class="setting-row">
               <span class="setting-label" data-i18n="record.res">分辨率</span>
               <select id="recordRes" class="live-select">
-                <option value="1280x720" selected>720P（1280×720）</option>
+                <option value="960x540" selected>540P（960×540）</option>
+                <option value="1280x720">720P（1280×720）</option>
                 <option value="1920x1080">1080P（1920×1080）</option>
                 <option value="2560x1440">2K（2560×1440）</option>
               </select>
@@ -932,7 +1050,7 @@
           <p>3、本软件提供的显蓝、拉视野、消延迟、技能冷却显示、血条优化等功能，仅作用于游戏画面显示层与本地操作体验，不读取、不修改游戏核心数据与对战逻辑，不具备任何作弊、外挂或破坏游戏公平性的能力。</p>
           <p>4、本软件部分功能需向游戏安装目录写入配置文件，或向游戏进程注入动态链接库（DLL）。用户应在充分了解并自愿接受相关风险后使用，并自行做好重要数据的备份。</p>
           <p>5、因使用本软件所产生的一切后果（包括但不限于游戏账号被限制或封禁、游戏数据损坏或丢失、操作系统故障、第三方平台策略调整导致功能失效等），均由用户自行承担；开发者不承担任何直接或间接的法律责任。</p>
-          <p>6、本软件可能因游戏版本更新、第三方对战平台（如 11 平台、KK 平台等）规则变化而部分或全部失效，开发者不承诺功能的永久可用性，亦不承担因此产生的任何责任。</p>
+          <p>6、本软件可能因游戏版本更新、第三方对战平台规则变化而部分或全部失效，开发者不承诺功能的永久可用性，亦不承担因此产生的任何责任。</p>
           <p>7、本软件尊重并保护用户隐私，不收集、不上传用户的个人身份信息、游戏账号、聊天记录等敏感数据；软件内的网络请求仅用于版本检查、资源下载与用户主动开启的直播状态监测。</p>
           <p>8、本软件为个人作品，开发者保留在不另行通知的情况下随时修改、更新、暂停或终止本软件及相关服务的权利。</p>
           <p>9、用户下载、安装或使用本软件，即视为已阅读、充分理解并同意本免责声明的全部条款。如不同意本声明任何内容，请立即停止使用并卸载本软件。</p>
@@ -975,12 +1093,27 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="groupNameModal" style="display:none">
+    <div class="modal-box">
+      <div class="modal-title" id="groupNameModalTitle">新建游戏目录</div>
+      <div class="modal-body">
+        <p class="plugin-desc muted">每个游戏目录对应一款游戏（例如真三、DOTA、澄海3C），各自拥有独立 60 套改键方案；游戏内只切换当前选中的目录。</p>
+        <input class="live-input" id="groupNameInput" type="text" maxlength="20" placeholder="例如：真三" style="width:100%; margin-top:10px;">
+      </div>
+      <div class="modal-actions">
+        <button class="modal-cancel" id="groupNameCancelBtn" type="button">取消</button>
+        <button class="btn btn-primary" id="groupNameConfirmBtn" type="button">确定新建</button>
+      </div>
+    </div>
+  </div>
+
   <div class="keybind-ctx-menu" id="keybindCtxMenu">
     <button class="keybind-ctx-item" id="keybindCtxPaste" type="button">粘贴</button>
   </div>
   <div id="toast" class="toast"></div>
   <button id="backToTopBtn" class="back-to-top" type="button" title="返回顶部">↑</button>
   <script src="i18n.js"></script>
+  <script src="music.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

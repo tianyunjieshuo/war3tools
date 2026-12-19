@@ -1,26 +1,13 @@
 @echo off
+chcp 65001 >nul
 echo ============================================
-echo   War3Tools ManaBar - Build Script
-echo   By: TianGuangYunYing  WeChat: zhensan688
+echo   魔兽工具箱火速版 - 加固构建
 echo ============================================
-echo.
-
-set ELECTRON_RUN_AS_NODE=
-set HTTP_PROXY=
-set HTTPS_PROXY=
-set http_proxy=
-set https_proxy=
-set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
-set ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
-
-echo [1/2] Installing dependencies...
-call npm install --no-proxy
-
-echo [2/2] Building Windows installer...
-call npx electron-builder --win
-
-echo.
-echo Done! Output in dist folder:
-echo   - War3Tools Setup 3.0.0.exe  (installer)
-echo   - win-unpacked\War3Tools.exe  (portable)
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\build_hardened.ps1"
+if errorlevel 1 (
+  echo 构建失败
+  pause
+  exit /b 1
+)
+echo 构建完成，安装包位于 hardened-build\out
 pause

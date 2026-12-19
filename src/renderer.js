@@ -4,15 +4,21 @@
 let api = window.war3api;
 if (!api) {
   api = {
-    getConfig: async () => ({ manaColor: '2F6BFF', manaHeight: 100 }),
-    getStatus: async () => ({ war3: null, war3Dirs: [], manaColor: '2F6BFF', manaHeight: 100 }),
+    getConfig: async () => ({ manaColor: '2F6BFF', manaHeight: 100, manaEnabled: true }),
+    getStatus: async () => ({ war3: null, war3Dirs: [], manaColor: '2F6BFF', manaHeight: 100, manaEnabled: true }),
     setColor: async () => ({ ok: false }),
     setHeight: async () => ({ ok: false }),
+    setManaEnabled: async () => ({ ok: false }),
+    setManaConflictAutoClose: async () => ({ ok: false }),
+    ackManaConflict: async () => ({ ok: false }),
+    setHpEnabled: async () => ({ ok: false }),
     copyText: async () => ({ ok: false }),
     readText: async () => ({ ok: false, text: '' }),
     killWar3: async () => ({ ok: false }),
     enablePlugin: async () => ({ ok: false }),
     removePlugin: async () => ({ ok: false }),
+    repairPlugins: async () => ({ ok: false }),
+    ackPluginAlert: async () => ({ ok: false }),
     getAiInfo: async () => ({ ok: false, war3ExePath: '', war3Dirs: [], versionConverter: '', resTool: '' }),
     browseWar3Exe: async () => ({ ok: false }),
     setWar3Exe: async () => ({ ok: false }),
@@ -50,6 +56,8 @@ if (!api) {
     resetSettings: async () => ({ ok: false }),
     factoryReset: async () => ({ ok: false }),
     importKeybindScheme: async () => ({ ok: false, error: '当前环境不支持导入' }),
+    importKeybindBatch: async () => ({ ok: false, error: '当前环境不支持导入' }),
+    importKeybindLocal: async () => ({ ok: false, error: '当前环境不支持导入' }),
     exportKeybindScheme: async () => ({ ok: false, error: '当前环境不支持导出' }),
     getVideoAuthors: async () => ({ ok: false, authors: [] }),
     addVideoAuthor: async () => ({ ok: false }),
@@ -74,7 +82,7 @@ if (!api) {
     chooseRecordDir: async () => ({ ok: false, canceled: true }),
     onRecordStopped: () => {},
     onStatusUpdate: () => {},
-    getAppInfo: async () => ({ version: '6.0.1', language: 'zh-CN', minimizeToTray: true, musicMode: 'order', musicVolume: 80, musicFiles: [], builtinMusic: '' }),
+    getAppInfo: async () => ({ version: '6.0.2', language: 'zh-CN', minimizeToTray: true, musicMode: 'order', musicVolume: 80, musicFiles: [], builtinMusic: '' }),
     setLanguage: async () => ({ ok: false }),
     setMinimizeToTray: async () => ({ ok: false }),
     checkUpdate: async () => ({ ok: false, hasUpdate: false }),
@@ -84,6 +92,9 @@ if (!api) {
     chooseMusic: async () => ({ ok: false, files: [] }),
     saveMusicSettings: async () => ({ ok: false }),
     setMusicAutoPlayed: async () => ({ ok: false }),
+    getMusicHotkey: async () => ({ ok: true, hotkey: { mod: 1, key: 77 } }),
+    setMusicHotkey: async () => ({ ok: false }),
+    onMusicHotkey: () => {},
     onLanguageChanged: () => {},
   };
 }
@@ -128,7 +139,7 @@ const PRESET_COLORS = [
 let currentColor = '2F6BFF';
 let war3Running = false;
 let lastStatus = null;   // 最近一次状态，用于语言切换后重绘
-let appVersion = '6.0.1';
+let appVersion = '6.0.2';
 let currentLang = 'zh-CN';
 
 // 渲染预设颜色按钮
@@ -186,7 +197,8 @@ function renderStatus(status) {
   // 显蓝状态
   const deployDot = $('deployStatus');
   const dirCount = (status.war3Dirs && status.war3Dirs.length) || 0;
-  if (dirCount > 0) {
+  const manaOn = status.manaEnabled !== false;
+  if (manaOn) {
     deployDot.textContent = window.__t('common.enabled');
     deployDot.className = 'status-dot status-on';
   } else {
@@ -194,9 +206,48 @@ function renderStatus(status) {
     deployDot.className = 'status-dot status-off';
   }
 
+  // 显蓝开关
+  const manaSw = $('manaSwitch');
+  if (manaSw) {
+    manaSw.classList.toggle('on', manaOn);
+    manaSw.setAttribute('aria-checked', manaOn ? 'true' : 'false');
+  }
+
+  // 显血状态与开关
+  const hpOn = status.hpEnabled !== false;
+  const hpDot = $('hpStatus');
+  if (hpDot) {
+    hpDot.textContent = hpOn ? window.__t('common.enabled') : window.__t('common.disabled');
+    hpDot.className = 'status-dot ' + (hpOn ? 'status-on' : 'status-off');
+  }
+  const hpSw = $('hpSwitch');
+  if (hpSw) {
+    hpSw.classList.toggle('on', hpOn);
+    hpSw.setAttribute('aria-checked', hpOn ? 'true' : 'false');
+  }
+
+  // 显蓝冲突检测按钮（默认关闭）
+  const conflictOn = status.manaConflictAutoClose === true;
+  const conflictBtn = $('manaConflictBtn');
+  if (conflictBtn) {
+    conflictBtn.textContent = conflictOn ? '已开启' : '已关闭';
+    conflictBtn.className = 'status-dot mana-conflict-btn ' + (conflictOn ? 'status-on' : 'status-off');
+    conflictBtn.setAttribute('aria-pressed', conflictOn ? 'true' : 'false');
+  }
+
+  // 显蓝冲突提醒弹窗（检测到加加显蓝 / 零度助手显蓝时出现）
+  if (status.manaConflict && status.manaConflict.key) {
+    showManaConflictModal(status.manaConflict);
+  }
+
   // 提示信息
   const info = $('statusInfo');
-  if (war3Running) {
+  info.style.display = '';
+  if (!manaOn) {
+    info.textContent = '';
+    info.className = 'muted';
+    info.style.display = 'none';
+  } else if (war3Running) {
     info.textContent = '⚠ 游戏运行中，已锁定颜色和高度设置（请退出游戏后修改）';
     info.className = 'result-warn';
   } else if (dirCount > 0) {
@@ -207,9 +258,9 @@ function renderStatus(status) {
     info.className = 'muted';
   }
 
-  // 禁用/启用设置面板
+  // 禁用/启用设置面板（游戏运行中 或 显蓝已关闭 时锁定）
   const panel = $('settingsPanel');
-  const disabled = war3Running;
+  const disabled = war3Running || !manaOn;
   $('colorPicker').disabled = disabled;
   $('heightSlider').disabled = disabled;
   document.querySelectorAll('.color-swatch').forEach((b) => { b.disabled = disabled; });
@@ -217,32 +268,68 @@ function renderStatus(status) {
 
   // 插件状态
   const plugins = status.plugins || {};
+  const healthItems = (status.health && status.health.items) || [];
+  const healthMap = {};
+  for (const it of healthItems) healthMap[it.key] = it;
   const pluginIds = ['mhcd', 'skillcd', 'anticrash', 'camera', 'healthbar'];
   for (const id of pluginIds) {
     const dot = $(id + 'Status');
-    if (!dot) continue;
     const on = !!plugins[id];
-    dot.textContent = on ? window.__t('common.enabled') : window.__t('common.disabled');
-    dot.className = 'status-dot ' + (on ? 'status-on' : 'status-off');
+    const h = healthMap[id];
+    // 开关是开的，但当前魔兽目录里没有插件文件：提示"已开启（未生效）"，避免玩家误以为在生效
+    const notEffective = on && h && !h.effective;
+    if (dot) {
+      if (notEffective) {
+        dot.textContent = window.__t('health.notEffective');
+        dot.className = 'status-dot status-warn';
+      } else {
+        dot.textContent = on ? window.__t('common.enabled') : window.__t('common.disabled');
+        dot.className = 'status-dot ' + (on ? 'status-on' : 'status-off');
+      }
+    }
+    const sw = $(id + 'Switch');
+    if (sw) {
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
   }
 
-  // 一次性插件（消延迟/技能CD/防崩溃）：已开启显示「重新注入」（可点，重新部署缺失文件，已有则跳过），未开启显示「一键开启」
-  const oneShotPlugins = ['mhcd', 'skillcd', 'anticrash'];
-  for (const id of oneShotPlugins) {
-    const btn = document.querySelector(`[data-plugin="${id}"]`);
-    if (!btn) continue;
-    if (btn.dataset.cooling === '1') continue;  // 冷却中，不覆盖文字/禁用
-    const on = !!plugins[id];
-    btn.disabled = false;
-    btn.classList.remove('btn-done');
-    btn.textContent = on ? window.__t('common.reinject') : window.__t(id + '.enable');
-  }
+  // 换路径 / 重装魔兽的提醒（插件没跟着重新部署时出现）
+  renderPluginAlert(status.pluginAlert);
+}
 
-  // 拉视野（开关型插件）：动态更新按钮文字（保持可切换）
-  const camBtn = document.querySelector('[data-plugin="camera"]');
-  if (camBtn) {
-    camBtn.textContent = plugins.camera ? '关闭拉视野' : '一键开启拉视野';
-    camBtn.disabled = false;
+// 插件生效提醒条
+let lastPluginAlertKey = '';
+function renderPluginAlert(alert) {
+  const box = $('pluginAlert');
+  const title = $('pluginAlertTitle');
+  const detail = $('pluginAlertDetail');
+  if (!box || !title || !detail) return;
+  if (!alert || !alert.show) {
+    box.style.display = 'none';
+    lastPluginAlertKey = '';
+    return;
+  }
+  const names = alert.plugins || [];
+  let text;
+  if (alert.pathChanged) {
+    text = window.__t('health.detailPath');
+  } else {
+    text = window.__t('health.detailMissing', { plugins: names.join('、') });
+  }
+  if (alert.activeDir) text += '　' + window.__t('health.detailActive', { dir: alert.activeDir });
+  if (alert.missingDirs && alert.missingDirs.length) {
+    text += '　' + window.__t('health.detailDirs', { dirs: alert.missingDirs.join('；') });
+  }
+  title.textContent = '⚠ ' + window.__t(alert.pathChanged ? 'health.titlePath' : 'health.title');
+  detail.textContent = text;
+  box.style.display = 'flex';
+
+  // 同一状态只弹一次提示
+  const key = (alert.fingerprint || '') + '|' + names.join(',');
+  if (key !== lastPluginAlertKey) {
+    lastPluginAlertKey = key;
+    showToast(window.__t(alert.pathChanged ? 'health.titlePath' : 'health.title'));
   }
 }
 
@@ -296,52 +383,71 @@ async function init() {
     });
   }
 
-  // 插件开启按钮
-  document.querySelectorAll('[data-plugin]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const name = btn.dataset.plugin;
-      // 冷却检查（拉视野为开关型，不冷却）
-      if (name !== 'camera') {
-        const left = cooldownLeft(name);
-        if (left > 0) { showToast(`为了魔兽争霸3稳定运行，请 ${left} 秒后再操作`); return; }
-      }
-      btn.disabled = true;
-      const origText = btn.textContent;
-      btn.textContent = '正在处理…';
+  // 插件开关（消延迟/技能CD/防崩溃/拉视野）：与显蓝一致的标题行开关体验
+  const pluginSwitchLabels = { mhcd: '消延迟', skillcd: '技能CD', anticrash: '防崩溃', camera: '拉视野' };
+  ['mhcd', 'skillcd', 'anticrash', 'camera'].forEach((id) => {
+    const sw = $(id + 'Switch');
+    if (!sw) return;
+    let busy = false;
+    const togglePlugin = async () => {
+      if (busy) return;
+      busy = true;
+      sw.style.pointerEvents = 'none';
       try {
-        const r = await api.enablePlugin(name);
+        const st = await api.getStatus();
+        const on = !!(st && st.plugins && st.plugins[id]);
+        // 开关开着但当前魔兽目录没有插件文件（换路径/重装后）：点一下是重新部署，而不是把开关关掉
+        let needRepair = false;
+        if (on && st && st.health && Array.isArray(st.health.items)) {
+          const it = st.health.items.find((x) => x.key === id);
+          if (it && !it.effective) needRepair = true;
+        }
+        const r = (on && !needRepair) ? await api.removePlugin(id) : await api.enablePlugin(id);
         if (r && r.ok) {
-          if (r.toggled) {
-            // 开关型插件（拉视野）：显示开启/关闭 + 是否需重启
-            showToast(r.enabled ? '已开启拉视野' : '已关闭拉视野');
-            if (r.needRestart) {
-              setTimeout(() => showToast('拉视野将在下次启动游戏后生效'), 1800);
-            }
-          } else {
-            // 一次性插件：静默重新部署（已有文件跳过，缺失补齐），不暴露内部判断
-            showToast('已重新注入');
-          }
-          // 刷新状态
-          try {
-            const status = await api.getStatus();
-            if (status) renderStatus(status);
-          } catch (e) {}
+          const label = pluginSwitchLabels[id] || id;
+          showToast(label + (r.enabled ? '已开启' : '已关闭'));
+          try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
         } else {
           showToast(r && r.error ? r.error : '操作失败');
         }
       } catch (e) {
         showToast('操作失败');
       }
-      // 按钮文字/状态由 renderStatus 统一刷新，这里仅兜底
-      if (btn.textContent === '正在处理…') btn.textContent = origText;
-      if (name === 'camera') {
-        btn.disabled = false;
-      } else {
-        // 一次性插件：操作后冷却 30 秒，防止无限次删除/启用
-        startCooldown(name, [btn], () => { if (lastStatus) renderStatus(lastStatus); });
-      }
+      sw.style.pointerEvents = '';
+      busy = false;
+    };
+    sw.addEventListener('click', togglePlugin);
+    sw.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePlugin(); }
     });
   });
+
+  // 插件生效提醒：一键修复 / 忽略（换路径、重装魔兽后插件没跟着部署时出现）
+  const alertFixBtn = $('pluginAlertFixBtn');
+  const alertAckBtn = $('pluginAlertAckBtn');
+  if (alertFixBtn) {
+    alertFixBtn.addEventListener('click', async () => {
+      alertFixBtn.disabled = true;
+      try {
+        const r = await api.repairPlugins();
+        if (r && r.ok) {
+          showToast(window.__t('health.fixed'));
+          try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
+        } else {
+          showToast('修复失败，请检查魔兽是否运行中');
+        }
+      } catch (e) { showToast('修复失败，请检查魔兽是否运行中'); }
+      alertFixBtn.disabled = false;
+    });
+  }
+  if (alertAckBtn) {
+    alertAckBtn.addEventListener('click', async () => {
+      try {
+        await api.ackPluginAlert();
+        try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
+      } catch (e) {}
+    });
+  }
 
   // 血条优化：一键优化 / 删除优化（双按钮，共享 30 秒冷却，防止反复删除/启用）
   const hbEnable = $('healthbarEnableBtn');
@@ -360,7 +466,7 @@ async function init() {
     try {
       const r = await api.enablePlugin('healthbar');
       if (r && r.ok) {
-        showToast('已优化血条');
+        showToast('血条优化已开启');
         try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
       } else {
         showToast((r && r.error) || '操作失败');
@@ -376,7 +482,7 @@ async function init() {
     try {
       const r = await api.removePlugin('healthbar');
       if (r && r.ok) {
-        showToast(r.removed > 0 ? '已删除血条优化' : '未安装血条优化');
+        showToast('血条优化已关闭');
         try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
       } else {
         showToast((r && r.error) || '操作失败');
@@ -475,6 +581,104 @@ async function init() {
     });
   }
 
+  // 显蓝总开关（关闭后清理显蓝文件、不再注入；颜色/高度设置同时锁定）
+  const manaSwitch = $('manaSwitch');
+  if (manaSwitch) {
+    let manaBusy = false;
+    const toggleMana = async () => {
+      if (manaBusy) return;
+      manaBusy = true;
+      manaSwitch.style.pointerEvents = 'none';
+      try {
+        const cfg = await api.getConfig();
+        const cur = !(cfg && cfg.manaEnabled === false);
+        const next = !cur;
+        const r = await api.setManaEnabled(next);
+        if (r && r.ok) {
+          showToast(next ? '显蓝已开启' : '显蓝已关闭');
+          try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
+        } else {
+          showToast(r && r.error ? r.error : '设置失败');
+        }
+      } catch (e) {
+        showToast('设置失败');
+      }
+      manaSwitch.style.pointerEvents = '';
+      manaBusy = false;
+    };
+    manaSwitch.addEventListener('click', toggleMana);
+    manaSwitch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMana(); }
+    });
+  }
+
+  // 显血总开关
+  const hpSwitch = $('hpSwitch');
+  if (hpSwitch) {
+    let hpBusy = false;
+    const toggleHp = async () => {
+      if (hpBusy) return;
+      hpBusy = true;
+      hpSwitch.style.pointerEvents = 'none';
+      try {
+        const cfg = await api.getConfig();
+        const cur = !(cfg && cfg.hpEnabled === false);
+        const next = !cur;
+        const r = await api.setHpEnabled(next);
+        if (r && r.ok) {
+          showToast(next ? '显血已开启' : '显血已关闭');
+          try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
+        } else {
+          showToast(r && r.error ? r.error : '设置失败');
+        }
+      } catch (e) {
+        showToast('设置失败');
+      }
+      hpSwitch.style.pointerEvents = '';
+      hpBusy = false;
+    };
+    hpSwitch.addEventListener('click', toggleHp);
+    hpSwitch.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleHp(); }
+    });
+  }
+
+  // 显蓝冲突检测按钮：默认关闭；开启前先提示用户影响
+  const conflictBtn = $('manaConflictBtn');
+  if (conflictBtn) {
+    let conflictBusy = false;
+    const toggleConflict = async () => {
+      if (conflictBusy) return;
+      conflictBusy = true;
+      conflictBtn.style.pointerEvents = 'none';
+      try {
+        const cfg = await api.getConfig();
+        const cur = !!(cfg && cfg.manaConflictAutoClose === true);
+        const next = !cur;
+        if (next) {
+          const ok = await confirmManaConflictEnable();
+          if (!ok) {
+            conflictBtn.style.pointerEvents = '';
+            conflictBusy = false;
+            return;
+          }
+        }
+        const r = await api.setManaConflictAutoClose(next);
+        if (r && r.ok) {
+          showToast(next ? '显蓝冲突检测已开启' : '显蓝冲突检测已关闭');
+          try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
+        } else {
+          showToast(r && r.error ? r.error : '设置失败');
+        }
+      } catch (e) {
+        showToast('设置失败');
+      }
+      conflictBtn.style.pointerEvents = '';
+      conflictBusy = false;
+    };
+    conflictBtn.addEventListener('click', toggleConflict);
+  }
+
   // 初次加载状态
   try {
     const status = await api.getStatus();
@@ -490,6 +694,7 @@ async function init() {
   initLiveMilestoneSwitch();
   initShowViewersSwitch();
   initHideLiveUrlBtn();
+  initLiveRecommend();
   initVideoList();
   initBrandLink();
   initKeybindTutorial();
@@ -732,284 +937,11 @@ function initSettings() {
   });
 }
 
-// ===== 音乐播放器（V6.0.1 新增） =====
-let musicList = [];      // [{ name, path, builtin }]
-let musicIndex = -1;
-let musicMode = 'order';
-let musicVolume = 80;
-let musicAudio = null;
-let musicAutoPlayed = false;  // 是否已自动播放过（首次点开音乐才自动播放一次）
-let musicAutoPlayTimer = null;
-
-function fileUrl(p) {
-  const s = String(p || '').replace(/\\/g, '/');
-  return 'file:///' + s.split('/').map((seg, i) => (i === 0 ? seg : encodeURIComponent(seg))).join('/');
-}
-function fmtTime(sec) {
-  if (!isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-}
-function loadCurrent() {
-  if (musicIndex < 0 || musicIndex >= musicList.length) return;
-  const item = musicList[musicIndex];
-  musicAudio.src = fileUrl(item.path);
-  musicAudio.play().catch(() => {});
-  updateNowPlaying();
-  renderMusicList();
-}
-function updateNowPlaying() {
-  const el = $('musicNowPlaying');
-  if (!el) return;
-  if (musicIndex >= 0 && musicIndex < musicList.length) {
-    el.textContent = window.__t('music.nowPlaying') + '：' + musicList[musicIndex].name;
-  } else {
-    el.textContent = '';  // 不显示「暂无音乐」
-  }
-}
-function togglePlay() {
-  if (musicList.length === 0) { showToast(window.__t('music.empty')); return; }
-  if (musicIndex < 0) { musicIndex = 0; loadCurrent(); return; }
-  if (musicAudio.paused) musicAudio.play().catch(() => {}); else musicAudio.pause();
-}
-// 首次点开音乐标签时，2 秒后自动播放第一首（仅一次，之后点开不再自动播放）
-function maybeAutoPlayMusic() {
-  if (musicAutoPlayed) return;         // 已自动播放过
-  if (musicList.length === 0) return;  // 列表尚未加载或为空
-  if (musicIndex >= 0) return;         // 已在播放，不打断
-  musicAutoPlayed = true;              // 立即标记，防止重复触发
-  api.setMusicAutoPlayed();            // 持久化（跨启动只自动播放一次）
-  clearTimeout(musicAutoPlayTimer);
-  musicAutoPlayTimer = setTimeout(() => {
-    if (musicIndex < 0 && musicList.length > 0) {
-      musicIndex = 0;
-      loadCurrent();
-    }
-  }, 2000);
-}
-function playAt(idx) {
-  if (musicList.length === 0) return;
-  let next = idx;
-  if (musicMode === 'random') {
-    next = Math.floor(Math.random() * musicList.length);
-    while (next === musicIndex && musicList.length > 1) next = Math.floor(Math.random() * musicList.length);
-  } else {
-    if (next < 0) next = musicList.length - 1;
-    if (next >= musicList.length) next = 0;
-  }
-  musicIndex = next;
-  loadCurrent();
-}
-function onMusicEnded() {
-  if (musicMode === 'loop-one') {
-    musicAudio.currentTime = 0;
-    musicAudio.play().catch(() => {});
-    return;
-  }
-  playAt(musicIndex + 1);
-}
-function highlightMusicMode() {
-  document.querySelectorAll('.music-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === musicMode));
-}
-function renderMusicList() {
-  const wrap = $('musicList');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  if (musicList.length === 0) {
-    wrap.innerHTML = '';  // 不显示「暂无音乐」
-    return;
-  }
-  musicList.forEach((m, i) => {
-    const row = document.createElement('div');
-    row.className = 'music-item' + (i === musicIndex ? ' active' : '');
-    row.dataset.index = i;
-    row.draggable = !m.builtin;  // 内置经典曲目置顶不可拖，本地音乐可拖拽排序
-    const handle = document.createElement('span');
-    handle.className = 'music-item-handle';
-    handle.textContent = m.builtin ? '' : '⠿';
-    const nm = document.createElement('span');
-    nm.className = 'music-item-name';
-    nm.textContent = m.name;
-    if (m.builtin) {
-      const tag = document.createElement('span');
-      tag.className = 'music-item-tag';
-      tag.textContent = ' ★';
-      nm.appendChild(tag);
-    }
-    const play = document.createElement('button');
-    play.className = 'btn-mini';
-    play.type = 'button';
-    play.draggable = false;
-    play.textContent = window.__t('music.play');
-    play.addEventListener('click', () => { musicIndex = i; loadCurrent(); });
-    row.appendChild(handle);
-    row.appendChild(nm);
-    row.appendChild(play);
-    if (!m.builtin) {
-      const del = document.createElement('button');
-      del.className = 'btn-mini';
-      del.type = 'button';
-      del.draggable = false;
-      del.textContent = window.__t('common.delete');
-      del.addEventListener('click', () => {
-        musicList.splice(i, 1);
-        if (musicIndex === i) { musicAudio.pause(); musicIndex = -1; updateNowPlaying(); }
-        else if (musicIndex > i) musicIndex--;
-        renderMusicList();
-        saveMusicState();
-      });
-      row.appendChild(del);
-    }
-    wrap.appendChild(row);
-  });
-}
-function saveMusicState() {
-  api.saveMusicSettings({
-    musicMode: musicMode,
-    musicVolume: musicVolume,
-    musicFiles: musicList.filter((m) => !m.builtin).map((m) => ({ name: m.name, path: m.path })),
-  });
-}
-function initMusic() {
-  musicAudio = new Audio();
-  musicAudio.volume = (musicVolume || 80) / 100;
-
-  api.getAppInfo().then((info) => {
-    if (!info) return;
-    musicMode = info.musicMode || 'order';
-    musicVolume = (info.musicVolume != null) ? info.musicVolume : 80;
-    musicAutoPlayed = !!info.musicAutoPlayed;
-    musicAudio.volume = musicVolume / 100;
-    const vol = $('musicVolume');
-    if (vol) vol.value = musicVolume;
-    musicList = [];
-    if (info.builtinMusic) musicList.push({ name: window.__t('music.undead'), path: info.builtinMusic, builtin: true });
-    (info.musicFiles || []).forEach((f) => musicList.push({ name: f.name, path: f.path, builtin: false }));
-    highlightMusicMode();
-    renderMusicList();
-    updateNowPlaying();
-    // 若用户已提前切到音乐标签（列表加载慢时），补触发首次自动播放
-    const musicPanel = $('tab-music');
-    if (musicPanel && musicPanel.classList.contains('active')) maybeAutoPlayMusic();
-  });
-
-  const modeGroup = $('musicModeGroup');
-  if (modeGroup) modeGroup.querySelectorAll('.music-mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      musicMode = btn.dataset.mode;
-      highlightMusicMode();
-      saveMusicState();
-    });
-  });
-
-  const loadBtn = $('musicLoadBtn');
-  if (loadBtn) loadBtn.addEventListener('click', async () => {
-    const r = await api.chooseMusic();
-    if (r && r.ok && r.files && r.files.length) {
-      r.files.forEach((f) => { if (!musicList.some((m) => m.path === f.path)) musicList.push({ name: f.name, path: f.path, builtin: false }); });
-      renderMusicList();
-      saveMusicState();
-      if (musicIndex < 0) { musicIndex = 0; loadCurrent(); }
-      showToast('+' + r.files.length + ' 🎵');
-    }
-  });
-
-  const playBtn = $('musicPlayBtn');
-  if (playBtn) playBtn.addEventListener('click', togglePlay);
-  const prevBtn = $('musicPrevBtn');
-  if (prevBtn) prevBtn.addEventListener('click', () => playAt(musicIndex - 1));
-  const nextBtn = $('musicNextBtn');
-  if (nextBtn) nextBtn.addEventListener('click', () => playAt(musicIndex + 1));
-
-  // 音乐列表拖拽排序（事件委托：本地音乐可拖，内置经典曲目置顶不可拖/不可作为落点）
-  let dragIdx = -1;
-  const mlist = $('musicList');
-  if (mlist) {
-    mlist.addEventListener('dragstart', (e) => {
-      const item = e.target.closest('.music-item');
-      if (!item || item.draggable === false) return;
-      dragIdx = parseInt(item.dataset.index, 10);
-      item.classList.add('dragging');
-      try {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', String(dragIdx));
-      } catch (err) {}
-    });
-    mlist.addEventListener('dragend', () => {
-      dragIdx = -1;
-      mlist.querySelectorAll('.music-item').forEach((el) => el.classList.remove('dragging', 'drag-over'));
-    });
-    mlist.addEventListener('dragover', (e) => {
-      const item = e.target.closest('.music-item');
-      if (!item || dragIdx < 0 || item.draggable === false) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      mlist.querySelectorAll('.music-item.drag-over').forEach((el) => el.classList.remove('drag-over'));
-      item.classList.add('drag-over');
-    });
-    mlist.addEventListener('drop', (e) => {
-      const item = e.target.closest('.music-item');
-      if (!item || dragIdx < 0 || item.draggable === false) return;
-      e.preventDefault();
-      const toIdx = parseInt(item.dataset.index, 10);
-      mlist.querySelectorAll('.music-item').forEach((el) => el.classList.remove('drag-over'));
-      if (dragIdx === toIdx || isNaN(toIdx)) return;
-      const moved = musicList.splice(dragIdx, 1)[0];
-      musicList.splice(toIdx, 0, moved);
-      // 修正当前播放项索引
-      if (musicIndex === dragIdx) musicIndex = toIdx;
-      else if (dragIdx < musicIndex && toIdx >= musicIndex) musicIndex--;
-      else if (dragIdx > musicIndex && toIdx <= musicIndex) musicIndex++;
-      renderMusicList();
-      saveMusicState();
-    });
-  }
-
-  const seek = $('musicSeek');
-  if (seek) seek.addEventListener('input', () => { if (musicAudio.duration) musicAudio.currentTime = (seek.value / 100) * musicAudio.duration; });
-
-  const vol = $('musicVolume');
-  if (vol) vol.addEventListener('input', () => {
-    musicVolume = parseInt(vol.value, 10) || 0;
-    musicAudio.volume = musicVolume / 100;
-    saveMusicState();
-  });
-
-  musicAudio.addEventListener('timeupdate', () => {
-    if (musicAudio.duration) {
-      const seekEl = $('musicSeek');
-      const curEl = $('musicCurTime');
-      if (seekEl) seekEl.value = (musicAudio.currentTime / musicAudio.duration) * 100;
-      if (curEl) curEl.textContent = fmtTime(musicAudio.currentTime);
-    }
-  });
-  musicAudio.addEventListener('loadedmetadata', () => {
-    const totalEl = $('musicTotalTime');
-    if (totalEl) totalEl.textContent = fmtTime(musicAudio.duration || 0);
-  });
-  musicAudio.addEventListener('ended', onMusicEnded);
-  musicAudio.addEventListener('play', () => { const b = $('musicPlayBtn'); if (b) b.textContent = window.__t('music.pause'); });
-  musicAudio.addEventListener('pause', () => { const b = $('musicPlayBtn'); if (b) b.textContent = window.__t('music.play'); });
-
-  // 汽水音乐宣传语：启动 30 秒后自动隐藏，并显示「查看宣传」入口（点击可重新查看）
-  const promoEl = $('musicPromo');
-  const promoToggle = $('musicPromoToggle');
-  setTimeout(() => {
-    if (promoEl) promoEl.style.display = 'none';
-    if (promoToggle) promoToggle.style.display = 'inline-flex';
-  }, 30000);
-  if (promoToggle) {
-    promoToggle.addEventListener('click', () => {
-      if (promoEl) promoEl.style.display = 'block';
-      promoToggle.style.display = 'none';
-    });
-  }
-}
-
 // ===== 升级提示横幅（腾讯文档/飞书文档，10 秒冷却，打不开则显示链接） =====
 const UPGRADE_LINKS = {
   tencent: 'https://docs.qq.com/doc/DTUtucnRQRWV6cXRW',
   feishu: 'https://my.feishu.cn/wiki/OZH0wmRoVi0wGikdcLTcBqT560f?from=from_copylink',
+  tutorial: 'https://www.douyin.com/user/self?from_tab_name=main&modal_id=7719856700471332123&showSubTab=compilation',
 };
 const upgradeCooldown = {};
 function initUpgradeBanner() {
@@ -1036,6 +968,7 @@ function initUpgradeBanner() {
   };
   bind('upgradeTencentBtn', 'tencent');
   bind('upgradeFeishuBtn', 'feishu');
+  bind('upgradeTutorialBtn', 'tutorial');
   const hideBtn = $('upgradeHideBtn');
   if (hideBtn) hideBtn.addEventListener('click', () => {
     const banner = $('upgradeBanner');
@@ -1044,7 +977,7 @@ function initUpgradeBanner() {
 }
 
 // ===== 后台检测开关（一键停止检测，降低 CPU 占用） =====
-let detectionEnabled = true;
+let detectionEnabled = false;
 function renderDetectionBtn() {
   const btn = $('detectionToggleBtn');
   if (!btn) return;
@@ -1064,7 +997,9 @@ async function initDetectionToggle() {
     let r = null;
     try { r = await api.setDetection(detectionEnabled); } catch (e) {}
     if (r && r.ok) {
-      showToast(detectionEnabled ? '已开启检测' : '已停止检测，CPU 占用降低');
+      showToast(detectionEnabled ? '检测已开启' : '检测已关闭');
+      // 开启后立刻刷新一次状态（关闭时主进程只返回缓存，绝不联网检测）
+      if (detectionEnabled && typeof refreshLiveRoomsFn === 'function') refreshLiveRoomsFn();
     } else {
       detectionEnabled = !detectionEnabled; // 失败回滚
     }
@@ -1269,24 +1204,92 @@ function validateSequence(raw) {
   return { ok: true, codes: parsed.map((t) => t.code), keyCount: keys.length + mice.length };
 }
 
+const KEYBIND_MAX_SCHEMES = 60;
+const KEYBIND_MAX_GROUPS = 20;
 let keybindState = null;
-let g_lastManualSwitch = 0; // 最近手动切换方案的时间，用于跳过定时同步
+let g_lastManualSwitch = 0; // 最近手动切换方案/目录的时间，用于跳过定时同步
 let g_lastAppliedAt = 0;    // 最近一次把方案写盘的时间：只接受此后产生的 active id 变化
 
+function blankKeybindSchemesForUi() {
+  const arr = [];
+  for (let i = 1; i <= KEYBIND_MAX_SCHEMES; i++) arr.push({ id: i, name: '自定义 ' + i, mappings: {} });
+  return arr;
+}
+
+function currentKeybindGroup() {
+  if (!keybindState || !Array.isArray(keybindState.groups) || !keybindState.groups.length) return null;
+  return keybindState.groups.find((g) => g.id === keybindState.activeGroupId) || keybindState.groups[0] || null;
+}
+
 function currentKeybindScheme() {
-  if (!keybindState) return null;
-  return keybindState.schemes.find((s) => s.id === keybindState.current) || null;
+  const g = currentKeybindGroup();
+  if (!g) return null;
+  return (g.schemes || []).find((s) => s.id === g.current) || null;
+}
+
+function cleanGroupName(name, fallback) {
+  const s = String(name == null ? '' : name).replace(/[\r\n\[\]]/g, '').trim().slice(0, 20);
+  return s || fallback;
+}
+
+function ensureKeybindUiState() {
+  let kb = (keybindState && typeof keybindState === 'object') ? keybindState : {};
+  if (!Array.isArray(kb.groups) || !kb.groups.length) {
+    const legacySchemes = Array.isArray(kb.schemes) ? kb.schemes : [];
+    kb.groups = [{ id: 1, name: '默认', current: Number(kb.current) || 1, schemes: legacySchemes.length ? legacySchemes : blankKeybindSchemesForUi() }];
+  }
+  // 每个游戏目录都补齐到 60 套（缺的补空白）
+  for (const g of kb.groups) {
+    if (!Array.isArray(g.schemes)) g.schemes = [];
+    if (g.schemes.length < KEYBIND_MAX_SCHEMES) {
+      const byId = new Map(g.schemes.filter((s) => s && s.id).map((s) => [s.id, s]));
+      const blanks = blankKeybindSchemesForUi();
+      g.schemes = blanks.map((b) => byId.get(b.id) || b);
+    } else if (g.schemes.length > KEYBIND_MAX_SCHEMES) {
+      g.schemes = g.schemes.slice(0, KEYBIND_MAX_SCHEMES);
+    }
+    if (!g.schemes.some((s) => s && s.id === Number(g.current))) g.current = 1;
+  }
+  if (!kb.groups.some((g) => g.id === Number(kb.activeGroupId))) kb.activeGroupId = kb.groups[0].id;
+  kb.activeGroupId = Number(kb.activeGroupId);
+  keybindState = kb;
+  return kb;
+}
+
+function renderKeybindGroupOptions() {
+  const sel = $('keybindGroupSelect');
+  if (!sel || !keybindState || !Array.isArray(keybindState.groups)) return;
+  sel.innerHTML = '';
+  for (const g of keybindState.groups) {
+    const opt = document.createElement('option');
+    opt.value = String(g.id);
+    const nonEmpty = (g.schemes || []).filter((s) => s && s.mappings && Object.keys(s.mappings).length > 0).length;
+    opt.textContent = `${g.name}（${nonEmpty} 套）`;
+    if (g.id === keybindState.activeGroupId) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  const addBtn = $('keybindGroupAddBtn');
+  if (addBtn) addBtn.disabled = keybindState.groups.length >= KEYBIND_MAX_GROUPS;
+}
+
+function renderKeybindHotkey() {
+  const btn = $('keybindHotkeyBtn');
+  if (!btn || !keybindState) return;
+  const m = typeof keybindState.switchMod === 'number' ? keybindState.switchMod : 1;
+  const k = typeof keybindState.switchKey === 'number' ? keybindState.switchKey : 117;
+  btn.textContent = hotkeyName(m, k);
 }
 
 function renderKeybindSchemeOptions() {
   const sel = $('keybindSchemeSelect');
-  if (!sel || !keybindState) return;
+  const group = currentKeybindGroup();
+  if (!sel || !keybindState || !group) return;
   sel.innerHTML = '';
-  for (const s of keybindState.schemes) {
+  for (const s of group.schemes || []) {
     const opt = document.createElement('option');
     opt.value = String(s.id);
     opt.textContent = `方案 ${s.id} · ${s.name}`;
-    if (s.id === keybindState.current) opt.selected = true;
+    if (s.id === group.current) opt.selected = true;
     sel.appendChild(opt);
   }
 }
@@ -1319,8 +1322,8 @@ function buildKeybindRow(src, dst) {
   const dstIn = document.createElement('input');
   dstIn.className = 'live-input keybind-dst';
   dstIn.value = codeToKeyName(dst);
-  dstIn.placeholder = '例如 H+V+T=F（按 F 一键 VT，H 防移动）';
-  dstIn.title = '左边填要发出的动作，右边选你实际按的键。H+V+T=F 表示按 F 一键发出 H+V+T（张飞的「飞VT」），其中 H 的作用是防止移动；允许重复按键，但建议重复按键之间加 200ms；延时一律不算键数，最多 6 个按键/鼠标动作。要加鼠标右键，直接写「鼠标右键」，例如 A+鼠标右键=E。';
+  dstIn.placeholder = '例如 V+T=F（按 F 一键 VT）';
+  dstIn.title = '左边填要发出的动作，右边选你实际按的键。V+T=F 表示按 F 一键发出 V+T（张飞的「飞VT」）；允许重复按键，但建议重复按键之间加 200ms；延时一律不算键数，最多 6 个按键/鼠标动作。要加鼠标右键，直接写「鼠标右键」，例如 A+鼠标右键=E。';
   dstIn.maxLength = 160;
   dstIn.addEventListener('input', () => {
     const v = validateSequence(dstIn.value);
@@ -1402,20 +1405,28 @@ function renderKeybindStatus() {
 
 // 切换方案 / 改映射 / 开开关 → 自动生效（防抖 350ms），不需要手动保存
 let keybindApplyTimer = null;
-async function autoApplyKeybind(showTip) {
+async function autoApplyKeybind(showTip, tipMsg) {
   if (keybindApplyTimer) clearTimeout(keybindApplyTimer);
   keybindApplyTimer = setTimeout(async () => {
     try {
+      const g = currentKeybindGroup();
+      if (g) {
+        // 关键：不能再用顶层旧字段 keybindState.current 覆盖当前游戏目录的 g.current，
+        // 否则选中第 2~60 套方案时一改键就被打回第 1 套，游戏里看起来“改键失效”，切一次方案才恢复。
+        keybindState.current = g.current;
+        const gi = keybindState.groups.findIndex((x) => x.id === g.id);
+        if (gi >= 0) keybindState.groups[gi] = g;
+      }
       await api.setKeybind({
         enabled: keybindState.enabled,
         chatSafe: keybindState.chatSafe,
-        current: keybindState.current,
-        schemes: keybindState.schemes,
+        activeGroupId: keybindState.activeGroupId,
+        groups: keybindState.groups,
       });
       g_lastAppliedAt = Date.now();
       const r = await api.applyKeybind();
       if (showTip) {
-        if (r && r.ok) showToast(keybindState.enabled ? '改键已生效' : '改键已关闭');
+        if (r && r.ok) showToast(tipMsg || (keybindState.enabled ? '改键已开启' : '改键已关闭'));
         else showToast(r && r.error ? r.error : '应用失败');
       }
     } catch (e) {}
@@ -1427,9 +1438,9 @@ async function initKeybind() {
     const r = await api.getKeybind();
     if (r && r.ok && r.keybind) keybindState = r.keybind;
   } catch (e) {}
-  if (!keybindState || !Array.isArray(keybindState.schemes)) {
-    keybindState = { enabled: false, chatSafe: true, current: 1, schemes: [] };
-  }
+  keybindState = ensureKeybindUiState();
+  keybindState.switchMod = typeof keybindState.switchMod === 'number' ? keybindState.switchMod : 1;
+  keybindState.switchKey = typeof keybindState.switchKey === 'number' ? keybindState.switchKey : 117;
 
   const sw = $('keybindSwitch');
   if (sw) {
@@ -1451,7 +1462,7 @@ async function initKeybind() {
       keybindState.chatSafe = !(keybindState.chatSafe !== false);
       chat.setAttribute('aria-checked', String(keybindState.chatSafe));
       chat.classList.toggle('on', keybindState.chatSafe);
-      autoApplyKeybind(true);
+      autoApplyKeybind(true, keybindState.chatSafe ? '聊天保护已开启' : '聊天保护已关闭');
     });
   }
 
@@ -1512,49 +1523,320 @@ async function initKeybind() {
     if (e.key === 'Escape') closeRename();
   });
 
-  // 导入 / 导出方案
+  // 手动导入方案：本软件加密备份（整目录还原）或其他软件的单个 .ini 方案
   const importBtn = $('keybindImportBtn');
   if (importBtn) importBtn.addEventListener('click', async () => {
     try {
       const r = await api.importKeybindScheme();
       if (!r || !r.ok) { if (r && !r.canceled) showToast(r.error || '导入失败'); return; }
+      const g = currentKeybindGroup();
+      if (!g) return;
       if (Array.isArray(r.schemes)) {
-        keybindState.schemes = r.schemes;
-        keybindState.current = r.schemes[0].id;
-        g_lastManualSwitch = Date.now();
-        renderKeybindSchemeOptions();
-      } else {
-        const s = currentKeybindScheme();
-        if (!s) return;
-        s.name = r.name || s.name;
-        s.mappings = r.mappings || {};
+        await applyBulkImported(r, r.encrypted ? '加密备份' : '方案文件');
+        return;
       }
+      const s = currentKeybindScheme();
+      if (!s) return;
+      s.name = r.name || s.name;
+      s.mappings = r.mappings || {};
       renderKeybindMaps();
       autoApplyKeybind(true);
       showToast('方案已导入');
     } catch (e) { showToast('导入失败'); }
   });
-  const exportBtn = $('keybindExportBtn');
-  if (exportBtn) exportBtn.addEventListener('click', async () => {
+  const deleteSchemeBtn = $('keybindDeleteBtn');
+  if (deleteSchemeBtn) deleteSchemeBtn.addEventListener('click', async () => {
+    const s = currentKeybindScheme();
+    if (!s) return;
+    const hasMaps = s.mappings && Object.keys(s.mappings).some((k) => String(s.mappings[k] || '').trim() !== '');
+    const defaultBlankName = '自定义 ' + s.id;
+    if (!hasMaps && (!s.name || s.name === defaultBlankName)) {
+      showToast('当前方案已经是空的');
+      return;
+    }
     try {
-      const r = await api.exportKeybindScheme();
-      if (r && r.ok) showToast('已导出：' + r.path);
-      else if (r && !r.canceled) showToast(r.error || '导出失败');
-    } catch (e) { showToast('导出失败'); }
+      const ok = await api.confirmDialog('确定删除当前方案「方案 ' + s.id + ' · ' + (s.name || defaultBlankName) + '」吗？\n该方案的键位映射会被清空并恢复为「' + defaultBlankName + '」，其它方案不受影响。');
+      if (!ok || !ok.ok) return;
+    } catch (e) { return; }
+    s.name = defaultBlankName;
+    s.mappings = {};
+    renderKeybindSchemeOptions();
+    renderKeybindMaps();
+    autoApplyKeybind(true);
+    showToast('已删除方案 ' + s.id + '：' + defaultBlankName);
   });
 
+  const exportBtn = $('keybindExportBtn');
+  if (exportBtn) exportBtn.addEventListener('click', async () => {
+    exportBtn.disabled = true;
+    try {
+      const r = await api.exportKeybindScheme();
+      if (r && r.ok) showToast(`已导出当前目录全部方案：${r.nonEmpty || 0} 套（已加密，仅本软件可识别）`);
+      else if (r && !r.canceled) showToast(r.error || '导出失败');
+    } catch (e) { showToast('导出失败'); }
+    finally { exportBtn.disabled = false; }
+  });
+
+  // ---- 游戏目录（每个目录对应一款游戏，最多 20 个，每个目录 60 套方案）----
+  const groupSel = $('keybindGroupSelect');
+  if (groupSel) groupSel.addEventListener('change', () => {
+    const id = Number(groupSel.value);
+    if (!keybindState.groups.some((g) => g.id === id)) return;
+    keybindState.activeGroupId = id;
+    g_lastManualSwitch = Date.now();
+    renderKeybindGroupOptions();
+    renderKeybindSchemeOptions();
+    renderKeybindMaps();
+    autoApplyKeybind(false);
+    const g = currentKeybindGroup();
+    showToast('已切换游戏目录：' + (g ? g.name : id) + '（游戏内只在这个目录里切换方案）');
+  });
+
+  const groupNameModal = $('groupNameModal');
+  const groupNameInput = $('groupNameInput');
+  const groupModalTitle = $('groupNameModalTitle');
+  const groupModalConfirm = $('groupNameConfirmBtn');
+  let groupModalMode = 'new';
+  const closeGroupModal = () => { if (groupNameModal) groupNameModal.style.display = 'none'; };
+  const openGroupModal = (mode) => {
+    if (!groupNameModal || !groupNameInput) return;
+    groupModalMode = mode;
+    const g = currentKeybindGroup();
+    if (mode === 'rename') {
+      if (!g) return;
+      if (groupModalTitle) groupModalTitle.textContent = '重命名游戏目录';
+      if (groupModalConfirm) groupModalConfirm.textContent = '确定重命名';
+      groupNameInput.value = g.name || '';
+    } else {
+      if (keybindState.groups.length >= KEYBIND_MAX_GROUPS) { showToast('最多只能新建 20 个游戏目录'); return; }
+      if (groupModalTitle) groupModalTitle.textContent = '新建游戏目录';
+      if (groupModalConfirm) groupModalConfirm.textContent = '确定新建';
+      groupNameInput.value = '';
+      groupNameInput.placeholder = '例如：真三、DOTA、澄海3C';
+    }
+    groupNameModal.style.display = 'flex';
+    groupNameInput.focus();
+    groupNameInput.select();
+  };
+  const groupAddBtn = $('keybindGroupAddBtn');
+  if (groupAddBtn) groupAddBtn.addEventListener('click', () => openGroupModal('new'));
+  const groupRenameBtn = $('keybindGroupRenameBtn');
+  if (groupRenameBtn) groupRenameBtn.addEventListener('click', () => openGroupModal('rename'));
+  const groupCancelBtn = $('groupNameCancelBtn');
+  if (groupCancelBtn) groupCancelBtn.addEventListener('click', closeGroupModal);
+  if (groupModalConfirm) groupModalConfirm.addEventListener('click', () => {
+    if (!groupNameInput) return;
+    const name = cleanGroupName(groupNameInput.value, '');
+    if (!name) { showToast('游戏目录名不能为空'); return; }
+    if (groupModalMode === 'rename') {
+      const g = currentKeybindGroup();
+      if (!g) return closeGroupModal();
+      closeGroupModal();
+      if (g.name === name) return;
+      g.name = name;
+      renderKeybindGroupOptions();
+      autoApplyKeybind(false);
+      showToast('游戏目录已重命名为：' + name);
+    } else {
+      if (keybindState.groups.length >= KEYBIND_MAX_GROUPS) { closeGroupModal(); showToast('最多只能新建 20 个游戏目录'); return; }
+      let nextId = 1;
+      while (keybindState.groups.some((g) => g.id === nextId) && nextId <= KEYBIND_MAX_GROUPS) nextId++;
+      if (nextId > KEYBIND_MAX_GROUPS) { closeGroupModal(); showToast('最多只能新建 20 个游戏目录'); return; }
+      closeGroupModal();
+      keybindState.groups.push({ id: nextId, name, current: 1, schemes: blankKeybindSchemesForUi() });
+      keybindState.activeGroupId = nextId;
+      g_lastManualSwitch = Date.now();
+      renderKeybindGroupOptions();
+      renderKeybindSchemeOptions();
+      renderKeybindMaps();
+      autoApplyKeybind(true);
+      showToast('已新建游戏目录：' + name + '（60 套空白方案）');
+    }
+  });
+  if (groupNameInput) groupNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && groupModalConfirm) groupModalConfirm.click();
+    if (e.key === 'Escape') closeGroupModal();
+  });
+  const groupDelBtn = $('keybindGroupDeleteBtn');
+  if (groupDelBtn) groupDelBtn.addEventListener('click', async () => {
+    const g = currentKeybindGroup();
+    if (!g) return;
+    if (keybindState.groups.length <= 1) { showToast('至少保留一个游戏目录'); return; }
+    try {
+      const ok = await api.confirmDialog('确定删除游戏目录「' + g.name + '」吗？\n该目录里的 60 套改键方案会一起删除，其它游戏目录不受影响。');
+      if (!ok || !ok.ok) return;
+    } catch (e) { return; }
+    keybindState.groups = keybindState.groups.filter((x) => x.id !== g.id);
+    if (!keybindState.groups.some((x) => x.id === keybindState.activeGroupId)) keybindState.activeGroupId = keybindState.groups[0].id;
+    g_lastManualSwitch = Date.now();
+    renderKeybindGroupOptions();
+    renderKeybindSchemeOptions();
+    renderKeybindMaps();
+    autoApplyKeybind(true);
+    showToast('已删除游戏目录：' + g.name);
+  });
+
+  // ---- 一键导入方案（批量） / 本机改键一键导入 ----
+  const importHint = $('keybindImportHint');
+  const applyBulkImported = async (r, sourceLabel) => {
+    const g = currentKeybindGroup();
+    if (!g) return;
+    const imported = Array.isArray(r.schemes) ? r.schemes.slice(0, KEYBIND_MAX_SCHEMES) : [];
+    if (!imported.length) { showToast('没有找到可导入的改键方案'); return; }
+    const countNonEmpty = (arr) => arr.filter((s) => s && s.mappings && Object.keys(s.mappings).length > 0).length;
+    const incomingCount = countNonEmpty(imported);
+    if (!incomingCount) { showToast('没有找到可导入的改键方案'); return; }
+    const hasExisting = (g.schemes || []).some((s) => s && s.mappings && Object.keys(s.mappings).length > 0);
+    if (hasExisting) {
+      try {
+        const msg = r.encrypted
+          ? `将把加密备份里的 ${incomingCount} 套方案还原到当前游戏目录「${g.name}」，覆盖该目录原有全部方案。\n其它游戏目录不受影响。`
+          : `将把 ${incomingCount} 个方案导入到当前游戏目录「${g.name}」，覆盖该目录原有方案。\n其它游戏目录不受影响。`;
+        const ok = await api.confirmDialog(msg);
+        if (!ok || !ok.ok) return;
+      } catch (e) { return; }
+    }
+    // 按方案槽位 id 对齐（加密备份会带完整 60 个槽位；外部导入按 1..N 顺序铺入）
+    const bySlot = new Map();
+    imported.forEach((imp, idx) => {
+      const id = Number(imp && imp.id);
+      const slot = (Number.isInteger(id) && id >= 1 && id <= KEYBIND_MAX_SCHEMES) ? id : idx + 1;
+      if (!bySlot.has(slot)) bySlot.set(slot, imp);
+    });
+    const blanks = blankKeybindSchemesForUi();
+    g.schemes = blanks.map((b, i) => {
+      const imp = bySlot.get(i + 1) || imported[i];
+      if (!imp) return b;
+      return { id: i + 1, name: String(imp.name || b.name).slice(0, 60), mappings: { ...(imp.mappings || {}) } };
+    });
+    g.current = 1;
+    g_lastManualSwitch = Date.now();
+    renderKeybindGroupOptions();
+    renderKeybindSchemeOptions();
+    renderKeybindMaps();
+    autoApplyKeybind(false);
+    const skippedText = r.skipped ? '，跳过 ' + r.skipped + ' 个无效/超出 60 的' : '';
+    if (importHint) {
+      if (r.encrypted) {
+        importHint.textContent = `上次导入（加密备份）：已还原 ${incomingCount} 套方案（共 60 个槽位）到「${g.name}」`;
+      } else {
+        importHint.textContent = `上次导入（${sourceLabel}）：已导入 ${incomingCount} 个方案到「${g.name}」${skippedText}`;
+      }
+    }
+    showToast(r.encrypted
+      ? `已还原 ${incomingCount} 套方案到「${g.name}」`
+      : `已导入 ${incomingCount} 个方案到「${g.name}」${skippedText}`);
+  };
+
+  const batchImportBtn = $('keybindBatchImportBtn');
+  if (batchImportBtn) batchImportBtn.addEventListener('click', async () => {
+    batchImportBtn.disabled = true;
+    try {
+      const r = await api.importKeybindBatch();
+      if (!r || !r.ok) { if (r && !r.canceled) showToast(r.error || '一键导入失败'); return; }
+      await applyBulkImported(r, '文件夹');
+    } catch (e) { showToast('一键导入失败'); }
+    finally { batchImportBtn.disabled = false; }
+  });
+  const localImportBtn = $('keybindLocalImportBtn');
+  if (localImportBtn) localImportBtn.addEventListener('click', async () => {
+    localImportBtn.disabled = true;
+    showToast('正在搜索本机改键方案…');
+    await new Promise((res) => setTimeout(res, 60));
+    try {
+      const r = await api.importKeybindLocal();
+      if (!r || !r.ok) { showToast(r && r.error ? r.error : '本机改键一键导入失败'); return; }
+      await applyBulkImported(r, '本机');
+    } catch (e) { showToast('本机改键一键导入失败'); }
+    finally { localImportBtn.disabled = false; }
+  });
+
+  renderKeybindGroupOptions();
   renderKeybindSchemeOptions();
   renderKeybindMaps();
   renderKeybindStatus();
+  renderKeybindHotkey();
+
+  // 切换改键方案快捷键：默认 Alt+F6，可自定义（自动检测重复），支持恢复默认
+  const hkBtn = $('keybindHotkeyBtn');
+  const hkHint = $('keybindHotkeyHint');
+  const hkResetBtn = $('keybindHotkeyResetBtn');
+  let capturingSwitchHk = false;
+  if (hkBtn) hkBtn.addEventListener('click', () => {
+    capturingSwitchHk = true;
+    hkBtn.textContent = '请按组合键…';
+    if (hkHint) hkHint.textContent = '按下新的切换改键快捷键（默认 Alt+F6），Esc 取消';
+  });
+  document.addEventListener('keydown', async (e) => {
+    if (!capturingSwitchHk) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      capturingSwitchHk = false; renderKeybindHotkey();
+      if (hkHint) hkHint.textContent = '已取消';
+      return;
+    }
+    if ([16, 17, 18, 91, 92].indexOf(e.keyCode) >= 0) return;
+    const mod = (e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0);
+    const key = e.keyCode;
+    if (mod === 0 && key < 112) {
+      if (hkHint) hkHint.textContent = '请使用组合键（Ctrl/Alt/Shift+键）或功能键 F1-F12';
+      return;
+    }
+    capturingSwitchHk = false;
+    const conflict = describeHotkeyConflict(mod, key, 'switchScheme');
+    if (conflict) {
+      renderKeybindHotkey();
+      if (hkHint) hkHint.textContent = conflict;
+      return;
+    }
+    const prevMod = keybindState.switchMod, prevKey = keybindState.switchKey;
+    keybindState.switchMod = mod;
+    keybindState.switchKey = key;
+    renderKeybindHotkey();
+    try {
+      const r = await api.setKeybind({ switchMod: mod, switchKey: key });
+      if (r && r.ok === false) {
+        keybindState.switchMod = prevMod;
+        keybindState.switchKey = prevKey;
+        renderKeybindHotkey();
+        if (hkHint) hkHint.textContent = '⚠ ' + (r.error || '设置失败');
+        return;
+      }
+      g_lastAppliedAt = Date.now();
+      await api.applyKeybind();
+      showToast('切换改键快捷键已设为 ' + hotkeyName(mod, key));
+      if (hkHint) hkHint.textContent = '已设置为 ' + hotkeyName(mod, key) + '，游戏内按此键切换方案（自动跳过空方案）';
+    } catch (err) {
+      keybindState.switchMod = prevMod; keybindState.switchKey = prevKey; renderKeybindHotkey();
+      if (hkHint) hkHint.textContent = '设置失败';
+    }
+  });
+  if (hkResetBtn) hkResetBtn.addEventListener('click', async () => {
+    capturingSwitchHk = false;
+    keybindState.switchMod = 1;
+    keybindState.switchKey = 117; // 默认 Alt+F6
+    renderKeybindHotkey();
+    try {
+      const r = await api.setKeybind({ switchMod: 1, switchKey: 117 });
+      if (r && r.ok === false) { if (hkHint) hkHint.textContent = '⚠ ' + (r.error || '恢复失败'); return; }
+      g_lastAppliedAt = Date.now();
+      await api.applyKeybind();
+      if (hkHint) hkHint.textContent = '已恢复默认 Alt+F6（游戏内按 Alt+F6 切换方案，自动跳过空方案）';
+      showToast('已恢复默认切换快捷键 Alt+F6');
+    } catch (err) { if (hkHint) hkHint.textContent = '恢复失败'; }
+  });
 
   const sel = $('keybindSchemeSelect');
   if (sel) sel.addEventListener('change', () => {
-    keybindState.current = Number(sel.value);
+    const g = currentKeybindGroup();
+    if (!g) return;
+    g.current = Number(sel.value);
     g_lastManualSwitch = Date.now();
     const chosen = currentKeybindScheme();
     renderKeybindMaps();
     autoApplyKeybind(false);
-    showToast('已切换到：' + (chosen ? `方案 ${chosen.id} · ${chosen.name}` : `方案 ${keybindState.current}`));
+    showToast('已切换到：' + (chosen ? `方案 ${chosen.id} · ${chosen.name}` : `方案 ${g.current}`));
   });
 
   const addBtn = $('keybindAddRowBtn');
@@ -1578,11 +1860,11 @@ async function initKeybind() {
       await api.setKeybind({
         enabled: keybindState.enabled,
         chatSafe: keybindState.chatSafe,
-        current: keybindState.current,
-        schemes: keybindState.schemes,
+        activeGroupId: keybindState.activeGroupId,
+        groups: keybindState.groups,
       });
       const r = await api.applyKeybind();
-      if (r && r.ok) showToast(keybindState.enabled ? '改键已保存并应用' : '改键已关闭');
+      if (r && r.ok) showToast(keybindState.enabled ? '改键已开启' : '改键已关闭');
       else showToast(r && r.error ? r.error : '应用失败');
       renderKeybindStatus();
     } catch (e) {
@@ -1598,11 +1880,13 @@ async function initKeybind() {
     if (Date.now() - g_lastManualSwitch < 3000) return;
     try {
       const r = await api.getKeybindActive();
-      if (!r || !r.ok || !r.id || r.id === keybindState.current) return;
+      const activeGroup = currentKeybindGroup();
+      if (!activeGroup) return;
+      if (!r || !r.ok || !r.id || r.id === activeGroup.current) return;
       // 关键：只接受本次方案应用之后产生的 active id。
       // 旧 keyagent 进程若没死透，它的 active id 文件时间早于本次应用，必须忽略，否则「选 A 出 B」。
       if (g_lastAppliedAt && r.mtime && r.mtime < g_lastAppliedAt + 200) return;
-      keybindState.current = r.id;
+      activeGroup.current = r.id;
       // 不要 renderKeybindSchemeOptions()：它会 innerHTML='' 重建 select，可能打断用户正在操作的下拉框
       const s = $('keybindSchemeSelect');
       if (s) s.value = String(r.id);
@@ -1618,7 +1902,9 @@ async function initKeybind() {
     if (!scheme) return;
     try {
       const r = await api.getKeybind();
-      const def = (r && r.defaults || []).find((s) => s.id === keybindState.current);
+      const g = currentKeybindGroup();
+      const curId = g ? g.current : 1;
+      const def = (r && r.defaults || []).find((s) => s.id === curId);
       if (def) { scheme.name = def.name; scheme.mappings = { ...def.mappings }; }
       else { scheme.mappings = {}; }
     } catch (e) { scheme.mappings = {}; }
@@ -1640,6 +1926,30 @@ function hotkeyName(mod, key) {
   return s;
 }
 
+// 全局热键冲突检测：改键切换方案 / 计时器 / 音乐暂停三者不能重复
+function describeHotkeyConflict(mod, key, selfKind) {
+  const m = Number(mod), k = Number(key);
+  const list = [];
+  if (selfKind !== 'switchScheme') {
+    const sm = keybindState && typeof keybindState.switchMod === 'number' ? keybindState.switchMod : 1;
+    const sk = keybindState && typeof keybindState.switchKey === 'number' ? keybindState.switchKey : 117;
+    list.push({ name: '改键切换方案', mod: sm, key: sk });
+  }
+  if (selfKind !== 'timer') {
+    list.push({ name: '计时器', mod: timerState.mod, key: timerState.key });
+  }
+  if (selfKind !== 'music') {
+    const mh = (typeof musicHotkeyState !== 'undefined' && musicHotkeyState) ? musicHotkeyState : { mod: 1, key: 77 };
+    list.push({ name: '音乐暂停/继续', mod: mh.mod, key: mh.key });
+  }
+  for (const e of list) {
+    if (Number(e.mod) === m && Number(e.key) === k) {
+      return `⚠ 冲突：${hotkeyName(m, k)} 已被「${e.name}」占用，请换一个组合键`;
+    }
+  }
+  return '';
+}
+
 async function initTimer() {
   try { const r = await api.getTimer(); if (r && r.ok && r.timer) timerState = r.timer; } catch (e) {}
   const sw = $('timerSwitch');
@@ -1657,10 +1967,15 @@ async function initTimer() {
 
   const applyTimer = async (tip) => {
     try {
-      await api.setTimer(timerState);
+      const r = await api.setTimer(timerState);
+      if (r && r.ok === false) {
+        if (tip) showToast(r.error || '设置失败');
+        return r;
+      }
       await api.applyKeybind();
       if (tip) showToast(timerState.enabled ? '计时器已开启' : '计时器已关闭');
-    } catch (e) {}
+      return r;
+    } catch (e) { return null; }
   };
 
   if (sw) sw.addEventListener('click', () => {
@@ -1675,7 +1990,7 @@ async function initTimer() {
     btn.textContent = '请按组合键…';
     if (hint) hint.textContent = '按下你的组合键（如 Alt+F8），Esc 取消';
   });
-  document.addEventListener('keydown', (e) => {
+  document.addEventListener('keydown', async (e) => {
     if (!capturing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1684,22 +1999,29 @@ async function initTimer() {
     if ([16, 17, 18, 91, 92].indexOf(e.keyCode) >= 0) return;
     const mod = (e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0);
     const key = e.keyCode;
-    // 冲突检测：Alt+F6 被「改键切换方案」占用
-    if (mod === 1 && key === 117) {
+    // 冲突检测：改键切换方案 / 音乐暂停 不可与计时器重复（动态读取用户自定义快捷键）
+    const conflict = describeHotkeyConflict(mod, key, 'timer');
+    if (conflict) {
       capturing = false; render();
-      if (hint) hint.textContent = '⚠ 冲突：Alt+F6 已被「改键切换方案」占用，请换一个组合键';
+      if (hint) hint.textContent = conflict;
       return;
     }
     if (mod === 0 && key < 112) {
       if (hint) hint.textContent = '请使用组合键（Ctrl/Alt/Shift+键）或功能键 F1-F12';
       return;
     }
+    const prevMod = timerState.mod, prevKey = timerState.key;
     timerState.mod = mod;
     timerState.key = key;
     capturing = false;
     render();
     if (hint) hint.textContent = '已设置为 ' + hotkeyName(mod, key);
-    applyTimer(false);
+    const r = await applyTimer(false);
+    if (r && r.ok === false) {
+      timerState.mod = prevMod; timerState.key = prevKey;
+      render();
+      if (hint) hint.textContent = '⚠ ' + (r.error || '设置失败');
+    }
   });
 
   if (resetBtn) resetBtn.addEventListener('click', () => {
@@ -1832,8 +2154,11 @@ function initAi() {
     try { r = await api.autoDetectWar3(); } catch (e) {}
     autoBtn.disabled = false;
     autoBtn.textContent = orig;
-    if (r && r.ok) { showToast('已自动找到魔兽'); refreshAiInfo(); }
-    else showToast((r && r.error) || '未找到魔兽');
+    if (r && r.ok) {
+      const n = r.foundCount || 1;
+      showToast(n > 1 ? `已自动搜索到魔兽（共发现 ${n} 个，已选最优）` : '已自动搜索到魔兽');
+      refreshAiInfo();
+    } else showToast((r && r.error) || '未找到魔兽');
   });
 
   const fixBtn = $('aiFixBtn');
@@ -2130,13 +2455,12 @@ function initResources() {
       return;
     }
 
-    // 只隐藏网盘名称
+    // 隐藏 / 显示网盘名称和文档名称（按钮固定显示「隐藏/显示」）
     const hideNamesBtn = e.target.closest('#resHideNetdiskNamesBtn');
     if (hideNamesBtn) {
       e.preventDefault();
       const hidden = panel.classList.toggle('hide-netdisk-names');
-      hideNamesBtn.textContent = hidden ? '显示网盘名称' : '隐藏网盘名称';
-      showToast(hidden ? '已隐藏网盘名称' : '已显示网盘名称');
+      showToast(hidden ? '已隐藏网盘和文档名称' : '已显示网盘和文档名称');
     }
   });
 }
@@ -2606,7 +2930,7 @@ function initLiveNotifySwitch() {
     if (r && r.ok) {
       sw.classList.toggle('on', next);
       sw.setAttribute('aria-checked', next ? 'true' : 'false');
-      showToast(next ? '已开启开播通知' : '已关闭开播通知');
+      showToast(next ? '开播通知已开启' : '开播通知已关闭');
     }
   });
   if (sound) {
@@ -2634,7 +2958,7 @@ function initLiveMilestoneSwitch() {
     if (r && r.ok) {
       sw.classList.toggle('on', next);
       sw.setAttribute('aria-checked', next ? 'true' : 'false');
-      showToast(next ? '已开启在线人数提醒' : '已关闭在线人数提醒');
+      showToast(next ? '在线人数提醒已开启' : '在线人数提醒已关闭');
     }
   });
 }
@@ -2659,7 +2983,7 @@ function initShowViewersSwitch() {
       showLiveViewers = next;
       sw.classList.toggle('on', next);
       sw.setAttribute('aria-checked', next ? 'true' : 'false');
-      showToast(next ? '已显示在线人数' : '已隐藏在线人数');
+      showToast(next ? '在线人数显示已开启' : '在线人数显示已关闭');
       // 立即刷新列表，应用徽标显隐效果
       if (typeof refreshLiveRoomsFn === 'function') refreshLiveRoomsFn();
     }
@@ -2707,6 +3031,32 @@ function initHideLiveUrlBtn() {
       }
     }
   }, 30000);
+}
+
+// 直播页推荐位：显示/隐藏（记住状态，下次打开保持）
+function initLiveRecommend() {
+  const recBtn = $('liveRecommendBtn');
+  const hideBtn = $('liveRecommendHideBtn');
+  const showBtn = $('liveRecommendShowBtn');
+  if (!recBtn || !hideBtn || !showBtn) return;
+  const KEY = 'war3_live_recommend_hidden';
+  let hidden = false;
+  try { hidden = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  const render = () => {
+    recBtn.style.display = hidden ? 'none' : '';
+    hideBtn.style.display = hidden ? 'none' : '';
+    showBtn.style.display = hidden ? '' : 'none';
+  };
+  const setHidden = (next) => {
+    hidden = !!next;
+    try { localStorage.setItem(KEY, hidden ? '1' : '0'); } catch (e) {}
+    render();
+    showToast(hidden ? '已隐藏推荐' : '已显示推荐');
+  };
+  recBtn.addEventListener('click', () => setHidden(true));
+  hideBtn.addEventListener('click', () => setHidden(true));
+  showBtn.addEventListener('click', () => setHidden(false));
+  render();
 }
 
 function formatViewers(n) {
@@ -2900,6 +3250,64 @@ function showToast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
+// 开启「显蓝冲突检测」前的说明弹窗
+function confirmManaConflictEnable() {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+      <div class="modal-box mana-conflict-box">
+        <div class="modal-title">显蓝冲突检测</div>
+        <div class="modal-body">
+          <div class="mana-conflict-text">勾选后，你可能无法开启其他显蓝工具，关闭后，恢复正常。</div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-mini modal-cancel" type="button">取消</button>
+          <button class="btn btn-primary modal-ok" type="button">开启</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    let done = false;
+    const close = (val) => { if (done) return; done = true; overlay.remove(); resolve(val); };
+    overlay.querySelector('.modal-ok').addEventListener('click', () => close(true));
+    overlay.querySelector('.modal-cancel').addEventListener('click', () => close(false));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
+  });
+}
+
+// 显蓝冲突提醒弹窗（检测到加加改键显蓝 / 零度助手显蓝时出现）
+let manaConflictModalKey = '';
+function showManaConflictModal(conflict) {
+  if (!conflict || !conflict.key) return;
+  if (manaConflictModalKey === conflict.key) return;
+  manaConflictModalKey = conflict.key;
+  const old = document.querySelector('.modal-overlay.mana-conflict-alert');
+  if (old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay mana-conflict-alert';
+  overlay.innerHTML = `
+    <div class="modal-box mana-conflict-box">
+      <div class="modal-title">⚠ 显蓝冲突提醒</div>
+      <div class="modal-body">
+        <div class="mana-conflict-text">${escapeHtml(conflict.message || '检测到其他显蓝工具正在运行，会与本软件显蓝冲突。')}</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary modal-ok mana-conflict-ack" type="button">知道了，忽略</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  const key = conflict.key;
+  const btn = overlay.querySelector('.mana-conflict-ack');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    overlay.remove();
+    if (manaConflictModalKey === key) manaConflictModalKey = '';
+    try { await api.ackManaConflict(key); } catch (e) {}
+  });
+}
+
 // 一键隐藏 + 点击复制微信号
 function initContactFeatures() {
   // 一键隐藏二维码与联系方式
@@ -3041,7 +3449,7 @@ function initRecord() {
     return {
       format: $('recordFormat') ? $('recordFormat').value : 'mp4',
       fps: $('recordFps') ? parseInt($('recordFps').value, 10) : 30,
-      res: $('recordRes') ? $('recordRes').value : '1280x720',
+      res: $('recordRes') ? $('recordRes').value : '960x540',
       quality: $('recordQuality') ? $('recordQuality').value : 'low',
       audioMode: $('recordAudio') ? $('recordAudio').value : 'both',
       watermark: wmToggle ? wmToggle.checked : true,
@@ -3196,8 +3604,8 @@ function initRecord() {
     try {
       const s = collectSettings();
       const [w, h] = String(s.res).split('x').map((n) => parseInt(n, 10));
-      const width = w || 1280;
-      const height = h || 720;
+      const width = w || 960;
+      const height = h || 540;
 
       // 直接开始录制（自动保存到系统「视频」文件夹，不弹保存对话框打断流程）
       const r = await api.startRecording({
@@ -3312,14 +3720,14 @@ function initSettingsReset() {
   const hideBtn = $('hideSettingsResetBtn');
   if (!panel) return;
 
-  // 恢复初始设置（保留视频与直播链接）
+  // 恢复初始设置（保留视频链接、直播链接与新建的改键方案）
   if (resetBtn) {
     resetBtn.addEventListener('click', async () => {
-      const ok = await api.confirmDialog('确定要恢复软件初始设置吗？\n视频作者与直播链接会保留。');
+      const ok = await api.confirmDialog('确定要恢复软件初始设置吗？\n\n以下内容会保留：\n• 魔兽视频标签页里的视频链接\n• 直播监控标签页里的直播链接\n• 改键与计时器里你新建的改键方案');
       if (!ok || !ok.ok) return;
       const r = await api.resetSettings();
       if (r && r.ok) {
-        showToast('已恢复初始设置');
+        showToast('已恢复初始设置（视频链接、直播链接、新建的改键方案已保留）');
         setTimeout(() => window.location.reload(), 800);
       } else {
         showToast(r && r.error ? r.error : '恢复失败');
@@ -3327,10 +3735,10 @@ function initSettingsReset() {
     });
   }
 
-  // 一键恢复最原始预设（删除所有改动）
+  // 一键恢复最原始预设（清除所有自定义内容）
   if (factoryBtn) {
     factoryBtn.addEventListener('click', async () => {
-      const ok = await api.confirmDialog('确定要恢复出厂设置吗？\n⚠️ 改键方案、计时器设置、直播链接、视频作者、音乐、开机自启等全部用户设置都会被删除，软件将自动重启。');
+      const ok = await api.confirmDialog('确定要一键恢复最原始的预设吗？\n\n⚠️ 重要提醒：\n你自己添加的视频链接、直播链接，以及新建的改键方案将全部清除，计时器、音乐、开机自启等所有设置也会恢复到初始状态。\n\n软件将自动重启。');
       if (!ok || !ok.ok) return;
       const r = await api.factoryReset();
       if (r && r.ok) {

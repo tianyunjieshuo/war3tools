@@ -17,7 +17,24 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 
+// 加固运行期：禁止通过调试 / 远程调试 / DevTools 参数启动
+(function () {
+  const bad = ['--inspect', '--inspect-brk', '--remote-debugging-port', '--remote-debugging-pipe',
+    '--auto-open-devtools-for-tabs', '--enable-logging', '--debug', '--debug-brk'];
+  const args = process.argv.slice(1);
+  for (const a of args) {
+    const low = String(a).toLowerCase();
+    for (const f of bad) {
+      if (low === f || low.startsWith(f + '=')) {
+        process.exit(0xDE);
+      }
+    }
+  }
+})();
+
 app.disableHardwareAcceleration();
+// 进程精简：GPU 合并进主进程，减少任务管理器里的 Electron 子进程数量
+app.commandLine.appendSwitch('in-process-gpu');
 // Windows 通知/任务栏显示的应用名：显式设置 AppUserModelID，避免通知来源显示 "electron.app"
 app.setAppUserModelId('com.tianyunying.war3tools');
 
@@ -59,62 +76,27 @@ const detectWar3Async = hook.detectWar3Async;
 // ---------------------------------------------------------------------------
 // 配置（颜色 + 高度 + 记住的所有魔兽目录）
 // ---------------------------------------------------------------------------
-// 标签页默认顺序（2026-12-12 按用户截图统一）
-const DEFAULT_TAB_ORDER = ['mana', 'keybind', 'record', 'livemonitor', 'ai', 'mhcd', 'camera', 'skillcd', 'anticrash', 'resources', 'videolist', 'music'];
+const { DEFAULT_TAB_ORDER, createDefaultConfig } = require('./lib/config-defaults');
+const { defaultKeybindSchemes, ensureKeybindSchemes, ensureKeybindGroups, ensureGroupSchemes, activeKeybindGroup, blankKeybindSchemes, MAX_GROUPS } = require('./lib/keybind-schemes');
+const { isKeyDimDir, listKeyDimIniFiles, findKeyDimDirs } = require('./lib/keydim-import');
+const { buildManualImportResult } = require('./lib/manual-keybind-import');
+const { encryptVault, decryptVault, isVaultFile } = require('./lib/keybind-vault');
+const { DEFAULT_HOTKEYS, hotkeyLabel, isValidHotkey, normalizeHotkey, findHotkeyConflict } = require('./lib/hotkeys');
+const { planLiveCheck, toCachedResult } = require('./lib/live-check');
+const { buildPluginHealth } = require('./lib/plugin-health');
+const { parseGuardLine } = require('./lib/mana-guard');
 
 let configPath = '';
-let config = {
-  manaColor: '2F6BFF',   // 蓝条颜色 RRGGBB，默认浅蓝
-  manaHeight: 100,       // 蓝条高度（血条高度的百分比，20..300）
-  war3Dirs: [],          // 所有见过的魔兽目录（支持多版本/多安装）
-  war3ExePath: '',       // 用户指定的 war3.exe 路径（单机AI用）
-  detectionEnabled: false, // 直播监控检测开关（默认关闭：启动后不检测任何直播，用户点击才检测，省 CPU）
-  disclaimerAgreed: false, // 是否已阅读并同意免责声明
-  keybind: { enabled: false, chatSafe: true, current: 1, schemes: null }, // 改键配置
-  timer: { enabled: false, mod: 1, key: 80 }, // 魔兽计时器（mod:1=Alt,2=Ctrl,4=Shift；key=虚拟键码，80=P，默认 Alt+P）
-  cameraEnabled: true,   // 拉视野开关（默认开启，需在魔兽启动前设置）
-  hasLaunched: false,    // 是否已启动过（首次启动时全屏显示，避免信息被错过）
-  liveRooms: [],         // 直播监控房间列表 [{ id, name, url, category, platform }]
-  liveCategories: [],    // 直播监控分类列表 [{ name, password }]（name 唯一，password 空=无锁）
-  livePlatforms: [],     // 直播监控平台列表 [{ name }]
-  videoAuthors: [],      // 魔兽视频作者列表 [{ id, name, url, category }]
-  videoCategories: [],   // 魔兽视频作者分类列表 [{ name, password }]
-  usedSuperPasswords: [], // 已作废的超级密码（一次性，用过的记录于此）
-  liveNotify: false,     // 开播系统通知开关（弹窗带声音，默认关）
-  notifySound: true,     // 通知是否带声音
-  liveMilestoneNotify: true, // 在线人数破档位提醒（默认开，用户可关闭）
-  showLiveViewers: true, // 列表显示在线人数徽标（默认开，用户可关闭）
-  hideLiveUrl: false,    // 隐藏直播间链接（录教程防露出平台链接）
-  tabOrder: DEFAULT_TAB_ORDER.slice(), // 标签页顺序（用户拖动排序后保存）
-  tabOrderV2: true,      // 一次性迁移标记：老配置首次启动时强制换成上面的默认顺序
-  videoAuthors: [],      // 魔兽视频作者列表 [{ id, name, url }]
-  livePresetDone: false, // 是否已预置真三主播列表
-  videoPresetDone: false, // 是否已预置视频作者列表
-  // 录制面板参数（用户可改，自动保存）
-  recordSettings: {
-    format: 'mp4', fps: 30, res: '1280x720', quality: 'low',
-    audioMode: 'both', watermark: true, gamma: 0.1,
-    saveDir: '',  // 自定义保存目录，空=系统「视频」文件夹
-  },
-  // 通用设置（V6.0.1 新增）
-  language: 'zh-CN',       // 界面语言 zh-CN | zh-TW | en | ru
-  languageTouched: false,  // 用户是否在软件内手动切换过语言（true 则不再读安装器语言）
-  minimizeToTray: true,    // 最小化到托盘
-  lastUpdateCheck: 0,      // 上次检查更新时间戳（0=从未检查）
-  updateUrl: '',           // 更新检测地址（version.json 固定链接，空=不检测）
-  musicFiles: [],          // 本地音乐列表 [{ name, path }]
-  musicMode: 'order',      // 播放模式 order | random | loop-one
-  musicVolume: 80,         // 音量 0-100
-  musicAutoPlayed: false,  // 是否已自动播放过（首次点开音乐才自动播放一次）
-  configMigratedV602: false, // 6.0.2 一次性迁移标记：修复诸葛亮1 E键错值 + 两个开关默认关闭
-};
+let config = createDefaultConfig();
 // 出厂快照：在 loadConfig 覆盖之前保存，供「一键恢复最原始预设」直接还原
 const FACTORY_CONFIG = JSON.parse(JSON.stringify(config));
 
 function loadConfig() {
+  let savedCfg = {};
   try {
     if (fs.existsSync(configPath)) {
       const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      savedCfg = saved || {};
       config = { ...config, ...saved };
     }
   } catch (e) {}
@@ -122,6 +104,9 @@ function loadConfig() {
     config.manaColor = '2F6BFF';
   }
   config.manaHeight = Math.min(300, Math.max(20, parseInt(config.manaHeight, 10) || 100));
+  config.manaEnabled = config.manaEnabled !== false;  // 显蓝开关：老配置没有该字段时默认开启
+  config.manaConflictAutoClose = config.manaConflictAutoClose === true; // 显蓝冲突检测：默认关闭（只提醒不关闭）
+  config.hpEnabled = config.hpEnabled !== false;      // 显血开关：老配置没有该字段时默认开启
   if (!Array.isArray(config.war3Dirs)) config.war3Dirs = [];
   if (typeof config.war3ExePath !== 'string') config.war3ExePath = '';
   config.detectionEnabled = config.detectionEnabled === true;  // 直播检测默认关闭
@@ -131,9 +116,19 @@ function loadConfig() {
   if (typeof config.keybind.enabled !== 'boolean') config.keybind.enabled = false;
   config.keybind.chatSafe = config.keybind.chatSafe !== false;
   if (typeof config.keybind.current !== 'number') config.keybind.current = 1;
-  if (!Array.isArray(config.keybind.schemes) || config.keybind.schemes.length < 30) {
-    config.keybind.schemes = defaultKeybindSchemes();
+  const swHk = normalizeHotkey(config.keybind.switchMod, config.keybind.switchKey, DEFAULT_HOTKEYS.switchScheme);
+  config.keybind.switchMod = swHk.mod;
+  config.keybind.switchKey = swHk.key;
+  // 改键方案扩充到 60 套：保留老用户已改过的方案，只补齐缺少的槽位
+  const hadOldSchemes = Array.isArray(config.keybind.schemes);
+  config.keybind.schemes = ensureKeybindSchemes(config.keybind.schemes);
+  if (config.keybindSchemesMigrated60 !== true) {
+    config.keybindSchemesMigrated60 = true;
+    try { saveConfig(); } catch (e) {}
+  } else if (!hadOldSchemes) {
+    try { saveConfig(); } catch (e) {}
   }
+  if (!config.keybind.schemes.some((s) => s && s.id === config.keybind.current)) config.keybind.current = 1;
   // ===== 6.0.2 一次性迁移（只跑一次，不覆盖用户之后的自定义）=====
   // 1) 诸葛亮1 方案 E 键（源键 69）历史被写坏成 65+-11 / A+-11，按 zg1.ini 的「69 = 101」修正为 Num5。
   //    必须先修这里：只改默认预设没用，老用户的 war3tools-config.json 会把错值一直带进界面。
@@ -152,13 +147,36 @@ function loadConfig() {
     config.configMigratedV602 = true;
     saveConfig();
   }
+  // 改键游戏目录（最多 20 个，每个目录独立 60 套方案）：老配置自动迁移成第一个「默认」目录
+  const hadKeybindGroups = Array.isArray(config.keybind.groups) && config.keybind.groups.length > 0;
+  ensureKeybindGroups(config.keybind);
+  if (!hadKeybindGroups || config.keybindGroupsMigrated !== true) {
+    config.keybindGroupsMigrated = true;
+    try { saveConfig(); } catch (e) {}
+  }
   // 保留计时器字段的合法性（老配置可能没有 timer 对象）
   if (!config.timer || typeof config.timer !== 'object') config.timer = { enabled: false, mod: 1, key: 80 };
   config.timer.enabled = config.timer.enabled === true;
   // 默认热键改为 Alt+P：历史配置里还是旧默认 Alt+F7（118）的，统一迁移到 P（80）
   if (config.timer.key === 118) config.timer.key = 80;
-  if (!config.timer.mod) config.timer.mod = 1;
-  // 修正历史记录：单机AI 的 war3.exe 不能是 YY 目录下的（单机模式无法启动），自动改为魔兽根目录
+  if (typeof config.timer.mod !== 'number') config.timer.mod = 1;
+  const tmHk = normalizeHotkey(config.timer.mod, config.timer.key, DEFAULT_HOTKEYS.timer);
+  config.timer.mod = tmHk.mod;
+  config.timer.key = tmHk.key;
+  // 音乐暂停 / 继续热键（默认 Alt+M）
+  if (!config.musicHotkey || typeof config.musicHotkey !== 'object') config.musicHotkey = { ...DEFAULT_HOTKEYS.music };
+  const msHk = normalizeHotkey(config.musicHotkey.mod, config.musicHotkey.key, DEFAULT_HOTKEYS.music);
+  config.musicHotkey = { mod: msHk.mod, key: msHk.key };
+  // 三个全局热键不能重复：发现历史冲突时把后者恢复默认，仍冲突再退到可用值
+  const hkUsed = [{ name: '改键切换', mod: config.keybind.switchMod, key: config.keybind.switchKey }];
+  if (findHotkeyConflict(config.timer, hkUsed)) {
+    config.timer.mod = DEFAULT_HOTKEYS.timer.mod; config.timer.key = DEFAULT_HOTKEYS.timer.key;
+  }
+  hkUsed.push({ name: '计时器', mod: config.timer.mod, key: config.timer.key });
+  if (findHotkeyConflict(config.musicHotkey, hkUsed)) {
+    config.musicHotkey = { ...DEFAULT_HOTKEYS.music };
+  }
+  // 修正历史记录：单机AI 的 war3.exe 不能是 平台目录下的（单机模式无法启动），自动改为魔兽根目录
   if (config.war3ExePath) {
     try {
       if (path.basename(path.dirname(config.war3ExePath)).toUpperCase() === 'YY') {
@@ -201,15 +219,38 @@ function loadConfig() {
   });
   // 录制面板参数：与默认值逐项合并，兼容旧配置文件
   const defRec = {
-    format: 'mp4', fps: 30, res: '1280x720', quality: 'low',
+    format: 'mp4', fps: 30, res: '960x540', quality: 'low',
     audioMode: 'both', watermark: true, gamma: 0.1, saveDir: '',
   };
   const savedRec = (config.recordSettings && typeof config.recordSettings === 'object') ? config.recordSettings : {};
   config.recordSettings = { ...defRec, ...savedRec };
   config.recordSettings.watermark = !!config.recordSettings.watermark;
   if (typeof config.recordSettings.saveDir !== 'string') config.recordSettings.saveDir = '';
+  // 录制分辨率默认值从 720P 调整为 540P：老配置里保存的旧默认 1280x720 一次性迁移为 960x540
+  if (config.recordResMigrated540 !== true) {
+    if (!config.recordSettings.res || config.recordSettings.res === '1280x720') config.recordSettings.res = '960x540';
+    config.recordResMigrated540 = true;
+    try { saveConfig(); } catch (e) {}
+  } else if (!config.recordSettings.res) {
+    config.recordSettings.res = '960x540';
+  }
   // 过滤掉不存在的目录
   config.war3Dirs = config.war3Dirs.filter((d) => typeof d === 'string' && fs.existsSync(d));
+  // 技能CD：老配置没有 skillcdEnabled 字段时，按目录里是否已有旧版明文文件来判断
+  let skillcdMigrated = false;
+  if (typeof savedCfg.skillcdEnabled !== 'boolean') {
+    let legacyOn = false;
+    for (const root of config.war3Dirs) {
+      for (const t of [root, ...findYYDirs(root)]) {
+        if (fs.existsSync(path.join(t, 'ui', 'feedback', 'cooldown', 'ui-cooldown-indicator.mdx'))) { legacyOn = true; break; }
+      }
+      if (legacyOn) break;
+    }
+    config.skillcdEnabled = legacyOn;
+    skillcdMigrated = true;
+  }
+  config.skillcdEnabled = config.skillcdEnabled === true;
+  if (skillcdMigrated) { try { saveConfig(); } catch (e) {} }
   // 通用设置规范化（V6.0.1 新增）
   if (['zh-CN', 'zh-TW', 'en', 'ru'].indexOf(config.language) < 0) config.language = 'zh-CN';
   config.languageTouched = !!config.languageTouched;
@@ -309,26 +350,97 @@ function buildIni() {
   ].join('\r\n');
 }
 
-let cachedMixBuf = null;
-function getMixBuffer() {
-  if (cachedMixBuf) return cachedMixBuf;
+// 显蓝共两套底层方案：
+//   legacy：W3ManaBars（1.24e build 6387 / 1.26a / 1.28.5，拉视野也集成在它里面）
+//   v127  ：ManaBar127（1.27a build 52240 / 1.27b build 7085，源码来自 127显蓝源码）
+// 两套方案互不兼容（各自只认自己的 Game.dll build），所以按目标目录里 Game.dll 的版本二选一部署。
+const MANA_127_BUILDS = [52240, 7085];
+const MANA_KINDS = {
+  legacy: { mix: 'W3ManaBars.mix', ini: 'W3ManaBars.ini', dll: 'W3ManaBars.mix', label: 'W3ManaBars（1.24e/1.26/1.28.5）' },
+  v127:   { mix: 'ManaBar127.mix',  ini: 'ManaBar127.ini',  dll: 'ManaBar127.mix',  label: 'ManaBar127（1.27a/1.27b）' },
+};
+
+// 1.27 显蓝的 ini（ManaBar127 只读 [ManaBar127] 段，不认 Camera）
+function buildIni127() {
+  return [
+    '[ManaBar127]',
+    '',
+    '; 蓝条高度 = 血条高度 × 这个百分比（20..300）',
+    `Height=${config.manaHeight}`,
+    '',
+    '; 蓝条颜色 RRGGBB',
+    `ManaColor=${config.manaColor}`,
+    '',
+    '; 1 = 在游戏目录写 ManaBar127.log（排查问题用）',
+    'Debug=0',
+    '',
+  ].join('\r\n');
+}
+
+const cachedMixBufs = {};
+function getMixBuffer(kind) {
+  const k = MANA_KINDS[kind] ? kind : 'legacy';
+  if (cachedMixBufs[k]) return cachedMixBufs[k];
   try {
-    const srcMix = path.join(__dirname, 'assets', 'W3ManaBars.mix');
-    cachedMixBuf = fs.readFileSync(srcMix); // asar 内文件用 readFileSync 读取
-    return cachedMixBuf;
+    const srcMix = path.join(__dirname, 'assets', MANA_KINDS[k].mix);
+    cachedMixBufs[k] = fs.readFileSync(srcMix); // asar 内文件用 readFileSync 读取
+    return cachedMixBufs[k];
   } catch (e) {
-    log('ERROR', `[显蓝] 读取内置 mix 失败: ${e.message}`);
+    log('ERROR', `[显蓝] 读取内置 ${MANA_KINDS[k].mix} 失败: ${e.message}`);
     return null;
   }
 }
 
-// 单个目录写文件
-function writeFilesToDir(dir) {
-  const mixBuf = getMixBuffer();
+// 读取指定 Game.dll 的 build 号（文件版本号最后一段），按 文件路径 + 修改时间 缓存。
+// 用 PowerShell 的 FileVersionInfo 读，只在首次/文件变动时执行一次，平时命中缓存无开销。
+const gameBuildCache = new Map();
+function readGameBuild(dllPath) {
+  try {
+    const st = fs.statSync(dllPath);
+    const hit = gameBuildCache.get(dllPath);
+    if (hit && hit.mtimeMs === st.mtimeMs) return hit.build;
+    const { execFileSync } = require('child_process');
+    const safe = dllPath.replace(/'/g, "''");
+    const out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `[System.Diagnostics.FileVersionInfo]::GetVersionInfo('${safe}').FilePrivatePart`],
+      { windowsHide: true, timeout: 8000, encoding: 'utf8' }).trim();
+    const build = parseInt(String(out).split(/\r?\n/).pop(), 10) || 0;
+    gameBuildCache.set(dllPath, { mtimeMs: st.mtimeMs, build });
+    return build;
+  } catch (e) {
+    return 0;
+  }
+}
+
+// 找某个部署目标目录（可能是 平台子目录）对应的 Game.dll。
+// 1.27 的 对战平台目录 平台目录 下没有 Game.dll 时，版本以魔兽根目录的 Game.dll 为准。
+function findGameDllForDir(dir) {
+  const cands = [path.join(dir, 'Game.dll')];
+  if (path.basename(dir).toUpperCase() === 'YY') cands.push(path.join(path.dirname(dir), 'Game.dll'));
+  for (const c of cands) { try { if (fs.existsSync(c)) return c; } catch (e) {} }
+  return '';
+}
+
+// 判断某个目录该用哪套显蓝：Game.dll 版本是 1.27a/1.27b 用 v127，其余（含读不到版本）用 legacy
+function manaKindForDir(dir) {
+  const dll = findGameDllForDir(dir);
+  if (!dll) return 'legacy';
+  const build = readGameBuild(dll);
+  return MANA_127_BUILDS.indexOf(build) >= 0 ? 'v127' : 'legacy';
+}
+
+// 单个目录写文件（只写指定方案的 mix + ini，并清掉另一套方案残留，避免两套显蓝同时被游戏加载）
+function writeFilesToDir(dir, kind) {
+  const k = kind === 'v127' ? 'v127' : 'legacy';
+  const mixBuf = getMixBuffer(k);
   if (!mixBuf) return false;
   try {
-    fs.writeFileSync(path.join(dir, 'W3ManaBars.mix'), mixBuf);
-    fs.writeFileSync(path.join(dir, 'W3ManaBars.ini'), buildIni(), 'utf8');
+    fs.writeFileSync(path.join(dir, MANA_KINDS[k].mix), mixBuf);
+    fs.writeFileSync(path.join(dir, MANA_KINDS[k].ini), k === 'v127' ? buildIni127() : buildIni(), 'utf8');
+    const other = MANA_KINDS[k === 'v127' ? 'legacy' : 'v127'];
+    for (const f of [other.mix, other.ini]) {
+      try { const fp = path.join(dir, f); if (fs.existsSync(fp)) fs.unlinkSync(fp); } catch (e) {}
+    }
     return true;
   } catch (e) {
     log('ERROR', `[显蓝] 写入 ${dir} 失败: ${e.message}`);
@@ -336,10 +448,10 @@ function writeFilesToDir(dir) {
   }
 }
 
-// 对战平台关键：YY 文件夹。
-// 很多对战平台（11平台等）启动后，真正的核心 War3.exe 在 魔兽目录\YY 里，
-// 游戏只会自动加载 YY 目录同级的 .mix。所以必须同时部署到 YY 子目录。
-// 策略：部署到该目录本身 + 其下所有 YY 子目录（大小写不敏感）。
+// 对战平台关键：平台目录。
+// 很多对战平台（对战平台等）启动后，真正的核心 War3.exe 在 魔兽目录\平台目录 里，
+// 游戏只会自动加载 平台目录同级的 .mix。所以必须同时部署到 平台子目录。
+// 策略：部署到该目录本身 + 其下所有 平台子目录（大小写不敏感）。
 function findYYDirs(baseDir) {
   const result = [];
   try {
@@ -352,22 +464,28 @@ function findYYDirs(baseDir) {
   return result;
 }
 
-// 部署到指定魔兽根目录（含 YY 子目录）
+// 部署到指定魔兽根目录（含 平台子目录）：每个目标按自己的 Game.dll 版本选择显蓝方案
 function deployToDir(dir) {
   if (!dir) return { ok: false, reason: 'no-dir' };
+  if (!config.manaEnabled) return { ok: false, reason: 'disabled' };
   const targets = [dir, ...findYYDirs(dir)];
   let okCount = 0;
   for (const t of targets) {
-    if (writeFilesToDir(t)) {
+    const kind = manaKindForDir(t);
+    if (writeFilesToDir(t, kind)) {
       okCount++;
-      log('INFO', `[显蓝] 已部署到 ${t}${path.basename(t).toUpperCase() === 'YY' ? '（对战平台YY目录）' : ''}（颜色 ${config.manaColor}，高度 ${config.manaHeight}%）`);
+      log('INFO', `[显蓝] 已部署 ${MANA_KINDS[kind].label} 到 ${t}${path.basename(t).toUpperCase() === 'YY' ? '（对战平台运行目录）' : ''}（颜色 ${config.manaColor}，高度 ${config.manaHeight}%）`);
     }
   }
   return okCount > 0 ? { ok: true, dir, targets } : { ok: false, reason: 'io-error' };
 }
 
-// 部署到所有已知魔兽目录（含各自的 YY 子目录）
+// 部署到所有已知魔兽目录（含各自的 平台子目录）；显蓝关闭时不做任何事
 function deployToAll() {
+  if (!config.manaEnabled) {
+    log('INFO', '[显蓝] 显蓝已关闭，跳过部署');
+    return { ok: false, reason: 'disabled' };
+  }
   if (config.war3Dirs.length === 0) {
     log('INFO', '[显蓝] 暂无已知魔兽目录，等待检测');
     return { ok: false, reason: 'no-dir' };
@@ -378,14 +496,45 @@ function deployToAll() {
     okCount += r.ok ? 1 : 0;
     failCount += r.ok ? 0 : 1;
   }
-  log('INFO', `[显蓝] 已同步到 ${okCount}/${config.war3Dirs.length} 个魔兽目录（含YY文件夹）`);
+  log('INFO', `[显蓝] 已同步到 ${okCount}/${config.war3Dirs.length} 个魔兽目录（含对战平台运行目录）`);
   return { ok: okCount > 0, count: okCount, failCount };
+}
+
+// 清理显蓝文件：删除一个魔兽根目录及其 平台子目录里两套方案的所有 mix/ini
+function removeManaFilesFromDir(dir) {
+  let removed = 0;
+  for (const t of [dir, ...findYYDirs(dir)]) {
+    for (const k of Object.values(MANA_KINDS)) {
+      for (const f of [k.mix, k.ini]) {
+        try {
+          const fp = path.join(t, f);
+          if (fs.existsSync(fp)) { fs.unlinkSync(fp); removed++; }
+        } catch (e) {}
+      }
+    }
+  }
+  return removed;
+}
+
+// 清理所有已知魔兽目录下的显蓝文件（关闭显蓝时调用）
+function removeManaFromAll() {
+  let removed = 0;
+  for (const dir of config.war3Dirs) removed += removeManaFilesFromDir(dir);
+  log('INFO', `[显蓝] 已清理 ${removed} 个显蓝文件`);
+  return removed;
 }
 
 // ---------------------------------------------------------------------------
 // 通用插件部署框架（消延迟 / 技能CD / 防崩溃）
-// 每个插件把内置文件部署到魔兽目录 + YY 子目录；文件已存在则跳过（视为已开启）。
+// 每个插件把内置文件部署到魔兽目录 + 平台子目录；文件已存在则跳过（视为已开启）。
 // ---------------------------------------------------------------------------
+// 技能CD 托管的文件清单（fonts/0~9.tga + cooldown 指示器模型）
+const SKILLCD_FILES = [
+  'fonts/0.tga', 'fonts/1.tga', 'fonts/2.tga', 'fonts/3.tga', 'fonts/4.tga',
+  'fonts/5.tga', 'fonts/6.tga', 'fonts/7.tga', 'fonts/8.tga', 'fonts/9.tga',
+  'ui/feedback/cooldown/ui-cooldown-indicator.mdx',
+];
+
 const PLUGINS = {
   mhcd: {
     name: '消延迟',
@@ -395,10 +544,9 @@ const PLUGINS = {
   },
   skillcd: {
     name: '技能CD',
-    files: [],               // 特殊：复制整个 fonts/ ui/ 文件夹
-    dirs: ['fonts', 'ui'],
-    regFile: 'reg_on.reg',   // 需要静默导入注册表（Allow Local Files=1）
+    files: SKILLCD_FILES,    // 由 deploySkillcdToDir 逐文件部署（不走文件夹整目录复制）
     checkFile: 'ui/feedback/cooldown/ui-cooldown-indicator.mdx',
+    protectedRuntime: true,  // 保护模式：仅工具箱运行时部署，退出即擦除
     desc: '真三显示技能CD',
   },
   anticrash: {
@@ -408,7 +556,7 @@ const PLUGINS = {
     desc: '防止拉视野后崩溃',
   },
   // 血条优化：把 human-healthbar-fill.blp 注入 UI\Feedback\HPBarConsole\ 子目录（不存在则新建）。
-  // 魔兽根目录与 YY 目录各一份；已存在则跳过；支持删除还原。
+  // 魔兽根目录与 平台目录各一份；已存在则跳过；支持删除还原。
   healthbar: {
     name: '血条优化',
     files: ['human-healthbar-fill.blp'],
@@ -443,6 +591,30 @@ function copyDirRecursive(src, dest) {
   }
 }
 
+// 收集所有已知魔兽根目录（war3Dirs + 当前指定的 war3.exe 所在目录），去重
+function allWar3Roots() {
+  const list = [];
+  const add = (d) => {
+    if (!d) return;
+    try { if (path.basename(d).toUpperCase() === 'YY') d = path.dirname(d); } catch (e) {}
+    if (d && !list.includes(d)) list.push(d);
+  };
+  for (const d of config.war3Dirs) add(d);
+  if (config.war3ExePath) { try { add(path.dirname(config.war3ExePath)); } catch (e) {} }
+  return list;
+}
+
+// 所有根目录 + 各自的 平台子目录
+function allWar3Targets() {
+  const targets = [];
+  for (const root of allWar3Roots()) {
+    for (const t of [root, ...findYYDirs(root)]) {
+      if (!targets.includes(t)) targets.push(t);
+    }
+  }
+  return targets;
+}
+
 // 检测某插件在指定目录是否"已开启"（检查标志文件是否存在）
 function pluginEnabledInDir(pluginName, dir) {
   const p = PLUGINS[pluginName];
@@ -454,19 +626,137 @@ function pluginEnabledInDir(pluginName, dir) {
   }
 }
 
-// 检测插件是否已在任一魔兽目录开启（含 YY）
+// 检测插件是否已在任一魔兽目录开启（含 平台目录）
 function isPluginEnabled(pluginName) {
   const p = PLUGINS[pluginName];
   if (!p) return false;
-  // 拉视野等配置驱动插件：直接看 config 开关
-  if (p.isConfigDriven) return !!config[pluginName === 'camera' ? 'cameraEnabled' : pluginName];
-  for (const root of config.war3Dirs) {
-    const targets = [root, ...findYYDirs(root)];
-    for (const t of targets) {
-      if (pluginEnabledInDir(pluginName, t)) return true;
-    }
+  // 拉视野：寄生在显蓝插件里，显蓝关闭时视为关闭
+  if (pluginName === 'camera') return !!(config.cameraEnabled && config.manaEnabled);
+  if (p.isConfigDriven) return !!config[pluginName];
+  // 技能CD（运行期保护）：状态以用户开关配置为准
+  if (p.protectedRuntime) return !!config.skillcdEnabled;
+  for (const t of allWar3Targets()) {
+    if (pluginEnabledInDir(pluginName, t)) return true;
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// 魔兽路径变化 / 重装检测 + 插件生效体检
+// 问题背景：玩家换了魔兽目录或重装魔兽后，开关仍显示"已开启"，但新目录里没有插件文件，
+// 游戏里其实不生效。这里按磁盘真实文件判断"是否生效"，并在路径变化时主动提醒。
+// ---------------------------------------------------------------------------
+// 当前游戏目录：正在运行的游戏优先，其次用户配置的 war3.exe 所在目录
+function currentWar3Dir() {
+  try {
+    const running = statusCache && statusCache.war3 && statusCache.war3.path;
+    if (running) {
+      let d = path.dirname(running);
+      if (path.basename(d).toUpperCase() === 'YY') d = path.dirname(d);
+      return d;
+    }
+  } catch (e) {}
+  try {
+    if (config.war3ExePath) return path.dirname(config.war3ExePath);
+  } catch (e) {}
+  return '';
+}
+
+// 路径指纹：已知目录列表 + 各目录 war3.exe 的大小/修改时间（重装魔兽会让签名变化）
+function currentWar3Fingerprint() {
+  const parts = [];
+  for (const root of allWar3Roots()) {
+    let sig = 'none';
+    try {
+      const st = fs.statSync(path.join(root, 'war3.exe'));
+      sig = `${st.size}:${Math.round(st.mtimeMs)}`;
+    } catch (e) {
+      for (const alt of ['War3.exe', 'Warcraft III.exe', 'Frozen Throne.exe']) {
+        try {
+          const st = fs.statSync(path.join(root, alt));
+          sig = `${alt}:${st.size}:${Math.round(st.mtimeMs)}`;
+          break;
+        } catch (e2) {}
+      }
+    }
+    parts.push(`${String(root).toLowerCase()}#${sig}`);
+  }
+  parts.sort();
+  return parts.join('|');
+}
+
+// 插件生效体检结果（按磁盘真实文件判断）
+function computePluginHealth() {
+  const plugins = [];
+  for (const key of Object.keys(PLUGINS)) {
+    const p = PLUGINS[key];
+    plugins.push({ key, name: p.name, checkFile: p.checkFile, enabled: isPluginEnabled(key) });
+  }
+  return buildPluginHealth({
+    plugins,
+    targets: allWar3Roots(),
+    existsFn: fs.existsSync,
+    activeDir: currentWar3Dir(),
+  });
+}
+
+// 已提醒过的指纹（用户点"忽略"后，同一状态下不再重复打扰）
+let alertDismissedFingerprint = '';
+
+// 路径变化或插件未生效时，给界面组装一条提醒
+function buildPluginAlert(health, fingerprint, pathChanged) {
+  const names = health.broken.map((i) => i.name);
+  for (const i of health.partials) if (names.indexOf(i.name) < 0) names.push(i.name);
+  const hasProblem = health.hasProblem;
+  if (!hasProblem && !pathChanged) return { show: false };
+  if (fingerprint && fingerprint === alertDismissedFingerprint) return { show: false };
+  const missingDirs = [];
+  for (const i of health.items) {
+    if (!i.enabled) continue;
+    for (const d of i.missingDirs) if (missingDirs.indexOf(d) < 0) missingDirs.push(d);
+  }
+  return {
+    show: true,
+    kind: pathChanged ? 'path-changed' : 'not-effective',
+    pathChanged: !!pathChanged,
+    plugins: names,
+    missingDirs,
+    activeDir: health.activeDir || '',
+    fingerprint,
+  };
+}
+
+// 一键修复：把已开启的插件重新部署到所有已知魔兽目录（含 平台目录）
+function repairAllPlugins() {
+  let ok = 0;
+  const repaired = [];
+  if (config.manaEnabled && allWar3Roots().length > 0) {
+    try { deployToAll(); } catch (e) {}
+  }
+  for (const key of Object.keys(PLUGINS)) {
+    if (key === 'camera') continue;
+    if (!isPluginEnabled(key)) continue;
+    const p = PLUGINS[key];
+    try {
+      if (p.protectedRuntime) {
+        deploySkillcdToAll();
+        ensureAllowLocalFiles();
+      } else {
+        for (const t of allWar3Targets()) deployPluginToDir(key, t);
+        if (key === 'anticrash' || key === 'healthbar') ensureAllowLocalFiles();
+      }
+      ok++;
+      repaired.push(p.name);
+    } catch (e) {
+      log('ERROR', `[插件] 修复 ${p.name} 失败: ${e.message}`);
+    }
+  }
+  const fp = currentWar3Fingerprint();
+  config.war3Fingerprint = fp;
+  alertDismissedFingerprint = '';
+  try { saveConfig(); } catch (e) {}
+  log('INFO', `[插件] 一键修复完成：${repaired.join('、') || '无可修复项'}`);
+  return { ok: true, repaired, fingerprint: fp };
 }
 
 // 部署单个插件的文件到一个目录
@@ -482,7 +772,10 @@ function deployPluginToDir(pluginName, dir) {
       for (const f of p.files) {
         const src = path.join(srcBase, f);
         const dest = path.join(targetDir, f);
-        if (fs.existsSync(dest)) continue;  // 已存在则跳过
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        if (fs.existsSync(dest)) {
+          try { if (fs.statSync(dest).size === fs.statSync(src).size) continue; } catch (e) {}
+        }
         fs.copyFileSync(src, dest);
       }
     }
@@ -503,73 +796,161 @@ function deployPluginToDir(pluginName, dir) {
   }
 }
 
-// 静默导入技能CD注册表（Allow Local Files=1），不弹确认框
-function importSkillCDReg() {
+// 确保注册表开启 Allow Local Files=1（单机加载本地 UI 资源/技能CD/血条优化必需；已经是 1 不重复写）
+const REG_WAR3_KEY = 'HKCU\\Software\\Blizzard Entertainment\\Warcraft III';
+function ensureAllowLocalFiles() {
   try {
-    const srcReg = path.join(__dirname, 'assets', 'plugins', 'skillcd', 'reg_on.reg');
-    const tmpReg = path.join(app.getPath('temp'), 'war3tools_skillcd.reg');
-    fs.copyFileSync(srcReg, tmpReg);
-    // regedit /s 静默导入，不弹确认框
     const { execFileSync } = require('child_process');
-    execFileSync('regedit', ['/s', tmpReg], { windowsHide: true, timeout: 10000 });
-    try { fs.unlinkSync(tmpReg); } catch (e) {}
-    log('INFO', '[技能CD] 注册表已静默导入（Allow Local Files=1）');
+    let cur = null;
+    try {
+      const out = execFileSync('reg', ['query', REG_WAR3_KEY, '/v', 'Allow Local Files'], { windowsHide: true, timeout: 5000 }).toString('latin1');
+      const m = out.match(/Allow Local Files\s+REG_DWORD\s+0x([0-9a-fA-F]+)/);
+      if (m) cur = parseInt(m[1], 16);
+    } catch (e) {}
+    if (cur === 1) return true;
+    execFileSync('reg', ['add', REG_WAR3_KEY, '/v', 'Allow Local Files', '/t', 'REG_DWORD', '/d', '1', '/f'], { windowsHide: true, timeout: 5000 });
+    log('INFO', '[本地文件] 已开启 Allow Local Files=1');
     return true;
   } catch (e) {
-    log('ERROR', `[技能CD] 注册表导入失败: ${e.message}`);
+    log('ERROR', `[本地文件] 开启 Allow Local Files 失败: ${e.message}`);
     return false;
   }
 }
 
-// 部署插件到所有魔兽目录 + YY，若已存在则跳过
+// 兼容旧调用名
+function importSkillCDReg() { return ensureAllowLocalFiles(); }
+
+// 技能CD：逐文件部署（覆盖缺失/大小不一致的文件）
+function deploySkillcdToDir(dir) {
+  const srcBase = path.join(__dirname, 'assets', 'plugins', 'skillcd');
+  try {
+    for (const rel of SKILLCD_FILES) {
+      const src = path.join(srcBase, rel);
+      const dest = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      if (fs.existsSync(dest)) {
+        try { if (fs.statSync(dest).size === fs.statSync(src).size) continue; } catch (e) {}
+      }
+      fs.copyFileSync(src, dest);
+    }
+    return true;
+  } catch (e) {
+    log('ERROR', `[技能CD] 部署到 ${dir} 失败: ${e.message}`);
+    return false;
+  }
+}
+
+function deploySkillcdToAll() {
+  let deployed = 0;
+  for (const t of allWar3Targets()) {
+    if (deploySkillcdToDir(t)) deployed++;
+  }
+  return deployed;
+}
+
+// 清理技能CD文件（所有根目录 + 平台目录）
+function cleanupSkillcdFromDir(dir) {
+  let removed = 0;
+  for (const rel of SKILLCD_FILES) {
+    const fp = path.join(dir, rel);
+    try { if (fs.existsSync(fp)) { fs.unlinkSync(fp); removed++; } } catch (e) {}
+  }
+  return removed;
+}
+
+function cleanupSkillcdAll() {
+  let removed = 0;
+  for (const t of allWar3Targets()) removed += cleanupSkillcdFromDir(t);
+  return removed;
+}
+
+// 开启插件
 function enablePlugin(pluginName) {
   const p = PLUGINS[pluginName];
   if (!p) return { ok: false, error: '未知插件' };
 
-  // 拉视野（配置驱动）：切换开关 + 重写 ini 到所有目录，无需部署文件
-  if (p.isConfigDriven) {
-    config.cameraEnabled = !config.cameraEnabled;
+  // 拉视野（配置驱动）：打开开关 + 重写 ini 到所有目录，无需部署文件
+  if (pluginName === 'camera') {
+    if (!config.manaEnabled) {
+      return { ok: false, error: '拉视野依赖显蓝插件，请先开启显蓝' };
+    }
+    config.cameraEnabled = true;
     saveConfig();
-    // 重写 ini 到所有已知目录 + YY，让 DLL 读取 Camera=1/0
     if (config.war3Dirs.length > 0) deployToAll();
-    const enabled = config.cameraEnabled;
-    log('INFO', `[拉视野] 已${enabled ? '开启' : '关闭'}（Alt+←/→ 六档缩放，需重启游戏后生效）`);
-    return { ok: true, enabled, toggled: true, needRestart: true };
+    log('INFO', '[拉视野] 已开启（Alt+←/→ 六档缩放，需重启游戏后生效）');
+    return { ok: true, enabled: true, needRestart: true };
+  }
+  if (p.isConfigDriven) {
+    config[pluginName] = true;
+    saveConfig();
+    return { ok: true, enabled: true };
   }
 
   if (config.war3Dirs.length === 0) {
     return { ok: false, reason: 'no-dir', error: '请先启动一次魔兽争霸3，让软件识别游戏目录' };
   }
-  let deployed = 0;
-  for (const root of config.war3Dirs) {
-    const targets = [root, ...findYYDirs(root)];
-    for (const t of targets) {
-      if (deployPluginToDir(pluginName, t)) deployed++;
-    }
+
+  // 技能CD：保护模式——文件仅在工具箱运行时存在，退出即擦除
+  if (p.protectedRuntime) {
+    config.skillcdEnabled = true;
+    saveConfig();
+    const deployed = deploySkillcdToAll();
+    ensureAllowLocalFiles();
+    log('INFO', `[插件] 技能CD 已部署到 ${deployed} 个目录（运行期保护，退出软件自动清理）`);
+    return { ok: true, enabled: true };
   }
-  // 技能CD 需要额外导入注册表
-  if (pluginName === 'skillcd') importSkillCDReg();
+
+  let deployed = 0;
+  for (const t of allWar3Targets()) {
+    if (deployPluginToDir(pluginName, t)) deployed++;
+  }
+  if (pluginName === 'healthbar' || pluginName === 'anticrash') ensureAllowLocalFiles();
   const enabled = isPluginEnabled(pluginName);
   log('INFO', `[插件] ${p.name} 已部署到 ${deployed} 个目录，状态=${enabled ? '已开启' : '未开启'}`);
   return { ok: true, enabled };
 }
 
-// 删除插件文件（用于「血条优化」等可还原的插件）：删除魔兽根目录与 YY 目录下对应文件
+// 删除/关闭插件：清理所有魔兽根目录与 平台目录下对应文件
 function removePlugin(pluginName) {
   const p = PLUGINS[pluginName];
   if (!p) return { ok: false, error: '未知插件' };
+
+  // 拉视野：关闭开关并重写 ini
+  if (pluginName === 'camera') {
+    config.cameraEnabled = false;
+    saveConfig();
+    if (config.war3Dirs.length > 0) deployToAll();
+    log('INFO', '[拉视野] 已关闭（需重启游戏后生效）');
+    return { ok: true, removed: 0, enabled: false, needRestart: true };
+  }
+  if (p.isConfigDriven) {
+    config[pluginName] = false;
+    saveConfig();
+    return { ok: true, removed: 0, enabled: false };
+  }
+
   if (config.war3Dirs.length === 0) {
     return { ok: false, reason: 'no-dir', error: '请先启动一次魔兽争霸3，让软件识别游戏目录' };
   }
+
+  if (p.protectedRuntime) {
+    config.skillcdEnabled = false;
+    saveConfig();
+    const removed = cleanupSkillcdAll();
+    log('INFO', `[插件] 技能CD 已关闭并清理 ${removed} 个文件`);
+    return { ok: true, removed, enabled: false };
+  }
+
   let removed = 0;
-  for (const root of config.war3Dirs) {
-    const targets = [root, ...findYYDirs(root)];
-    for (const t of targets) {
-      const targetDir = p.subdir ? path.join(t, p.subdir) : t;
-      for (const f of (p.files || [])) {
-        const fp = path.join(targetDir, f);
-        try { if (fs.existsSync(fp)) { fs.unlinkSync(fp); removed++; } } catch (e) {}
-      }
+  for (const t of allWar3Targets()) {
+    const targetDir = p.subdir ? path.join(t, p.subdir) : t;
+    for (const f of (p.files || [])) {
+      const fp = path.join(targetDir, f);
+      try { if (fs.existsSync(fp)) { fs.unlinkSync(fp); removed++; } } catch (e) {}
+    }
+    // 血条优化等插件创建的子目录：空了就顺便删掉
+    if (p.subdir) {
+      try { if (fs.existsSync(targetDir) && fs.readdirSync(targetDir).length === 0) fs.rmdirSync(targetDir); } catch (e) {}
     }
   }
   const enabled = isPluginEnabled(pluginName);
@@ -577,14 +958,176 @@ function removePlugin(pluginName) {
   return { ok: true, removed, enabled };
 }
 
+// ===== 单机AI：真正扫描磁盘查找 war3.exe（严格排除 平台目录） =====
+function isYYPath(fp) {
+  try {
+    return path.dirname(fp).split(/[\\/]+/).some((seg) => seg.toLowerCase() === 'yy');
+  } catch (e) { return false; }
+}
+
+function isValidWar3RootExe(fp) {
+  try {
+    if (!fp) return false;
+    if (path.basename(fp).toLowerCase() !== 'war3.exe') return false;
+    if (isYYPath(fp)) return false;   // 单机模式绝不能使用对战平台运行目录里的 war3.exe
+    if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) return false;
+    return true;
+  } catch (e) { return false; }
+}
+
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+function queryRegInstallPath(key) {
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    execFile('reg', ['query', key, '/v', 'InstallPath'], { windowsHide: true, timeout: 4000 }, (err, stdout) => {
+      if (err || !stdout) return resolve('');
+      const m = String(stdout).match(/InstallPath\s+REG_SZ\s+(.+)/);
+      resolve(m ? m[1].trim() : '');
+    });
+  });
+}
+
+async function scanWar3FromRegistryAndConfig() {
+  const found = [];
+  const push = (p) => { if (p && isValidWar3RootExe(p) && !found.includes(p)) found.push(p); };
+  // 注册表安装路径（多个位置都查一遍）
+  const regKeys = [
+    'HKCU\\Software\\Blizzard Entertainment\\Warcraft III',
+    'HKLM\\SOFTWARE\\WOW6432Node\\Blizzard Entertainment\\Warcraft III',
+    'HKLM\\SOFTWARE\\Blizzard Entertainment\\Warcraft III',
+  ];
+  const regVals = await Promise.all(regKeys.map(queryRegInstallPath));
+  for (const dir of regVals) {
+    if (!dir) continue;
+    push(path.join(dir, 'war3.exe'));
+    // 有些注册表写的是 war3.exe 完整路径
+    if (/\.exe$/i.test(dir)) push(dir);
+  }
+  for (const d of allWar3Roots()) push(path.join(d, 'war3.exe'));
+  if (config.war3ExePath) push(config.war3ExePath);
+  return found;
+}
+
+function listFixedDrives() {
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      "(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyContinue | ForEach-Object { $_.DeviceID })"],
+      { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+        const drives = [];
+        if (!err && stdout) {
+          for (const line of String(stdout).split(/\r?\n/)) {
+            const m = line.trim().match(/^([A-Za-z]):?$/);
+            if (m) drives.push(m[1].toUpperCase() + ':\\');
+          }
+        }
+        if (!drives.length) {
+          for (const ch of 'CDEFGHIJ') {
+            try { if (fs.existsSync(ch + ':\\')) drives.push(ch + ':\\'); } catch (e) {}
+          }
+        }
+        resolve(drives);
+      });
+  });
+}
+
+// 扫描所有固定磁盘：广度优先、跳过系统/缓存目录和所有 平台目录，带超时保护
+async function scanWar3ExeOnDisk(opts) {
+  const options = opts || {};
+  const timeoutMs = options.timeoutMs || 15000;
+  const maxDepth = options.maxDepth || 9;
+  const fsp = fs.promises;
+  const deadline = Date.now() + timeoutMs;
+  const found = [];
+  const visited = new Set();
+  const skipNames = new Set([
+    'windows', '$recycle.bin', 'system volume information', 'recovery', 'perflogs',
+    'msocache', 'config.msi', 'programdata', 'appdata', 'node_modules', '.git',
+    'cache', 'caches', 'temp', 'tmp', 'yy',
+  ]);
+  const add = (fp) => { if (isValidWar3RootExe(fp) && !found.includes(fp)) found.push(fp); };
+  const drives = await withTimeout(listFixedDrives(), 6000, ['C:\\']);
+  let frontier = drives.map((d) => ({ dir: d, depth: 0 }));
+  let visitedCount = 0;
+  while (frontier.length && Date.now() < deadline && visitedCount < 24000) {
+    const batch = frontier.splice(0, 64);
+    const results = await Promise.all(batch.map(async ({ dir, depth }) => {
+      if (Date.now() >= deadline) return [];
+      let key; try { key = dir.toLowerCase(); } catch (e) { return []; }
+      if (visited.has(key)) return [];
+      visited.add(key);
+      visitedCount++;
+      let ents;
+      try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { return []; }
+      const next = [];
+      for (const ent of ents) {
+        const name = ent.name;
+        const full = path.join(dir, name);
+        const lower = name.toLowerCase();
+        if (ent.isFile()) {
+          if (lower === 'war3.exe') add(full);
+        } else if (ent.isDirectory()) {
+          if (lower === 'yy') continue;             // 绝不扫描对战平台运行目录
+          if (skipNames.has(lower)) continue;
+          if (depth < maxDepth) next.push({ dir: full, depth: depth + 1 });
+        }
+      }
+      return next;
+    }));
+    for (const arr of results) frontier.push(...arr);
+  }
+  return found;
+}
+
+async function autoFindWar3Exe() {
+  // 1) 先查运行中的进程（真正在跑的游戏路径最可靠）
+  let running = [];
+  try {
+    const list = await detectWar3Async();
+    running = (list || []).map((p) => p && p.path).filter(isValidWar3RootExe);
+  } catch (e) {}
+  // 2) 注册表安装路径 + 已记录目录
+  const known = await scanWar3FromRegistryAndConfig();
+  // 3) 真正扫描所有固定磁盘（排除 平台目录）
+  const scanned = await scanWar3ExeOnDisk({ timeoutMs: 15000, maxDepth: 9 });
+  const all = [];
+  for (const p of [...running, ...known, ...scanned]) {
+    if (p && !all.includes(p)) all.push(p);
+  }
+  if (!all.length) return { ok: false, candidates: [] };
+  const knownSet = new Set(known.map((p) => p.toLowerCase()));
+  const runningSet = new Set(running.map((p) => p.toLowerCase()));
+  const score = (p) => {
+    let s = 0;
+    const low = p.toLowerCase();
+    if (config.war3ExePath && p.toLowerCase() === config.war3ExePath.toLowerCase()) s += 2000;
+    if (runningSet.has(low)) s += 1500;
+    if (knownSet.has(low)) s += 800;
+    if (/魔兽|warcraft|war3|mszb|zhensan|冰封王座/.test(low)) s += 120;
+    if (/program files/.test(low)) s += 40;
+    if (/backup|备份|ref|源码|test|tmp|temp|cache|样例|示例/.test(low)) s -= 600;
+    s -= p.split(/[\\/]+/).length * 5;
+    try { if (fs.existsSync(path.join(path.dirname(p), 'Game.dll'))) s += 20; } catch (e) {}
+    return s;
+  };
+  all.sort((a, b) => score(b) - score(a));
+  return { ok: true, best: all[0], candidates: all };
+}
+
 // 设置魔兽 war3.exe 路径：记录、提取目录加入 war3Dirs、立即部署显蓝（单机AI用）
 function setWar3ExePath(p) {
   const fp = String(p || '').trim();
   if (!fp) return { ok: false, error: '路径为空' };
   if (!fs.existsSync(fp)) return { ok: false, error: '文件不存在：' + fp };
-  // 严禁 YY 目录：单机模式无法启动对战平台的 war3.exe
-  if (path.basename(path.dirname(fp)).toUpperCase() === 'YY') {
-    return { ok: false, error: '请不要选择 YY 文件夹下的 war3.exe（单机模式无法启动），请选择魔兽根目录的 war3.exe' };
+  // 严禁 平台目录：单机模式无法启动对战平台的 war3.exe
+  if (isYYPath(fp)) {
+    return { ok: false, error: '请不要选择对战平台运行目录下的 war3.exe（单机模式无法启动），请选择魔兽根目录的 war3.exe' };
   }
   config.war3ExePath = fp;
   const dir = path.dirname(fp);
@@ -597,27 +1140,7 @@ function setWar3ExePath(p) {
 }
 
 // ===== 改键 =====
-// 前 13 套为经典英雄改键预设（源键码 → 目标键码，多键用 : 分隔），14-30 为自定义槽位
-const KEYBIND_PRESETS = [
-  { name: '曹操',    m: { 27:'77', 32:'100', 70:'67', 81:'103', 82:'97', 87:'101' } },
-  { name: '典韦',    m: { 27:'77', 32:'100', 69:'82', 70:'84', 81:'103', 87:'101' } },
-  { name: '郭嘉',    m: { 27:'77', 32:'100', 67:'98', 68:'101', 69:'104', 70:'78', 81:'103', 82:'70', 84:'97', 87:'67' } },
-  { name: '关羽',    m: { 32:'100', 68:'104', 69:'66', 70:'88', 81:'103', 82:'97', 87:'68' } },
-  { name: '司马懿',  m: { 27:'77', 32:'100', 68:'78', 69:'104', 81:'103', 82:'97', 84:'101', 87:'69' } },
-  { name: '魏延',    m: { 32:'100', 69:'82', 70:'84', 81:'103', 87:'101' } },
-  { name: '荀彧',    m: { 27:'77', 32:'100', 67:'97', 68:'101', 70:'71', 81:'103', 82:'104' } },
-  { name: '张飞1',   m: { 27:'77', 32:'100', 68:'66', 69:'86', 70:'84', 81:'103', 82:'72+86+84', 87:'101' } },
-  { name: '张飞2',   m: { 32:'100', 68:'66', 69:'86', 70:'86+84', 71:'84', 81:'103', 82:'72+86+84', 87:'101' } },
-  { name: '诸葛亮1', m: { 27:'67+87+88+88+88', 32:'100', 69:'101', 70:'71', 71:'88', 81:'103', 82:'77', 87:'69', 113:'67+82+88+88+88', 114:'67+82+88+88+88', 115:'67+69+-4+88', 118:'67+82+69+87+88' } },
-  { name: '诸葛亮2', m: { 27:'67+87+88+88+88', 32:'100', 68:'71', 69:'104', 70:'69', 71:'88', 81:'103', 82:'97', 84:'98', 87:'101', 113:'67+82+88+88+88', 114:'67+82+88+88+88', 115:'67+69+-4+88', 118:'67+82+69+87+88' } },
-  { name: '赵云1',   m: { 32:'100', 69:'66', 70:'67', 81:'103', 82:'77', 87:'101' } },
-  { name: '赵云2',   m: { 27:'77', 32:'100', 68:'104', 69:'72+103+66', 70:'67', 81:'103', 82:'97', 87:'101' } },
-];
-function defaultKeybindSchemes() {
-  const arr = KEYBIND_PRESETS.map((p, i) => ({ id: i + 1, name: p.name, mappings: { ...p.m } }));
-  for (let i = KEYBIND_PRESETS.length + 1; i <= 30; i++) arr.push({ id: i, name: '自定义 ' + i, mappings: {} });
-  return arr;
-}
+// 方案预设与 60 套默认方案见 ./lib/keybind-schemes.js
 
 // 改键后台程序（全局键盘钩子）：生成配置 + 启动/停止 keyagent.exe
 let keyAgentProc = null;
@@ -633,12 +1156,22 @@ function writeActiveIdFile(id) {
 }
 function writeKeybindConf() {
   const kb = config.keybind;
-  const schemes = kb.schemes || [];
-  const lines = ['enabled=' + (kb.enabled ? 1 : 0), 'chatSafe=' + (kb.chatSafe ? 1 : 0), 'current=' + (kb.current || 0)];
+  // 只把「当前选中的游戏目录」导出给 keyagent：游戏内 Alt+F6 只在这个目录的 60 套方案里切换，
+  // 其它未选中的游戏目录不写入 conf，自然不会生效。
+  const group = activeKeybindGroup(kb) || { current: 1, schemes: kb.schemes || [] };
+  const schemes = group.schemes || [];
+  const lines = ['enabled=' + (kb.enabled ? 1 : 0), 'chatSafe=' + (kb.chatSafe ? 1 : 0), 'current=' + (group.current || 0)];
+  const swMod = typeof kb.switchMod === 'number' ? kb.switchMod : DEFAULT_HOTKEYS.switchScheme.mod;
+  const swKey = typeof kb.switchKey === 'number' ? kb.switchKey : DEFAULT_HOTKEYS.switchScheme.key;
+  lines.push('switchMod=' + swMod);
+  lines.push('switchKey=' + swKey);
   const tm = config.timer || {};
   lines.push('timer=' + (tm.enabled ? 1 : 0));
-  lines.push('timerMod=' + (tm.mod || 1));
-  lines.push('timerKey=' + (tm.key || 80));
+  lines.push('timerMod=' + (typeof tm.mod === 'number' ? tm.mod : 1));
+  lines.push('timerKey=' + (typeof tm.key === 'number' ? tm.key : 80));
+  const mh = config.musicHotkey || DEFAULT_HOTKEYS.music;
+  lines.push('musicMod=' + (typeof mh.mod === 'number' ? mh.mod : DEFAULT_HOTKEYS.music.mod));
+  lines.push('musicKey=' + (typeof mh.key === 'number' ? mh.key : DEFAULT_HOTKEYS.music.key));
   for (const s of schemes) {
     lines.push('[s' + s.id + ' ' + String(s.name || '').replace(/[\r\n\[\]]/g, '') + ']');
     const m = s.mappings || {};
@@ -726,6 +1259,34 @@ function parseKeybindFile(text, filePath) {
   return { name: base, mappings: parseKeybindIni(trimmed) };
 }
 
+// ---- 加加改键 KeyDim 一键导入（批量 / 本机自动搜索）----
+// 规则：只有 KeyDim 文件夹第一层的 .ini 才会被导入；KeyDim 里面的子文件夹一律不管。
+function buildImportedSchemesFromKeyDim(dir) {
+  if (!dir) return { ok: false, error: '请选择改键方案文件夹' };
+  if (!isKeyDimDir(dir)) return { ok: false, error: '所选文件夹不是有效的改键方案文件夹，请选择包含 .ini 改键方案的文件夹' };
+  if (!fs.existsSync(dir)) return { ok: false, error: '所选文件夹不存在，请重新选择' };
+  const files = listKeyDimIniFiles(dir); // 只读取第一层 .ini，子文件夹忽略
+  const schemes = [];
+  let skipped = 0;
+  for (const fileName of files) {
+    if (schemes.length >= 60) { skipped++; continue; }
+    try {
+      const fp = path.join(dir, fileName);
+      const parsed = parseKeybindFile(fs.readFileSync(fp, 'utf8'), fp);
+      const mappings = (parsed && parsed.mappings) || {};
+      if (!Object.keys(mappings).length) { skipped++; continue; }
+      schemes.push({
+        id: schemes.length + 1,
+        name: String((parsed && parsed.name) || path.basename(fileName, path.extname(fileName))).slice(0, 60),
+        mappings,
+      });
+    } catch (e) {
+      skipped++;
+    }
+  }
+  return { ok: true, dir, schemes, totalFiles: files.length, skipped };
+}
+
 function stopKeybindAgent() {
   if (keyAgentProc && !keyAgentProc.killed) {
     try { keyAgentProc.kill(); } catch (e) {}
@@ -752,7 +1313,7 @@ function startKeybindAgent() {
 }
 
 // 单机AI 相关目录列表（用户指定目录优先 + 所有已知魔兽目录）
-// 严禁 YY 文件夹：对战平台的 war3.exe 在单机模式下无法启动
+// 严禁 平台目录：对战平台的 war3.exe 在单机模式下无法启动
 function aiDirs() {
   const dirs = [];
   const push = (d) => {
@@ -774,6 +1335,10 @@ let statusCache = {
   deployedCount: 0,    // 已部署目录数
   manaColor: config.manaColor,
   manaHeight: config.manaHeight,
+  manaEnabled: config.manaEnabled,
+  manaConflictAutoClose: config.manaConflictAutoClose,
+  manaConflict: null,
+  hpEnabled: config.hpEnabled,
 };
 
 function refreshStatusCache(war3) {
@@ -782,13 +1347,44 @@ function refreshStatusCache(war3) {
   for (const name of Object.keys(PLUGINS)) {
     plugins[name] = isPluginEnabled(name);
   }
+  // 插件生效体检 + 路径变化检测（换路径/重装魔兽后及时提醒）
+  let health = null;
+  let alert = { show: false };
+  try {
+    const fingerprint = currentWar3Fingerprint();
+    const known = typeof config.war3Fingerprint === 'string' ? config.war3Fingerprint : '';
+    const pathChanged = !!(known && fingerprint && known !== fingerprint);
+    health = computePluginHealth();
+    alert = buildPluginAlert(health, fingerprint, pathChanged);
+    // 没有问题时直接把指纹对齐，避免下次误报
+    if (!alert.show && pathChanged) {
+      config.war3Fingerprint = fingerprint;
+      try { saveConfig(); } catch (e) {}
+    }
+    if (!known && fingerprint) {
+      config.war3Fingerprint = fingerprint;
+      try { saveConfig(); } catch (e) {}
+    }
+  } catch (e) {
+    log('ERROR', `[插件] 体检失败: ${e.message}`);
+  }
   statusCache = {
     war3: war3 || null,
     war3Dirs: [...config.war3Dirs],
     deployedCount: config.war3Dirs.length,
     manaColor: config.manaColor,
     manaHeight: config.manaHeight,
+    manaEnabled: config.manaEnabled,
+    manaConflictAutoClose: config.manaConflictAutoClose === true,
+    manaConflict: manaConflictActive,
+    hpEnabled: config.hpEnabled,
     plugins,
+    health: health ? {
+      activeDir: health.activeDir,
+      hasProblem: health.hasProblem,
+      items: health.items.map((i) => ({ key: i.key, name: i.name, enabled: i.enabled, effective: i.effective, partial: i.partial, okCount: i.okCount, total: i.total, missingDirs: i.missingDirs })),
+    } : null,
+    pluginAlert: alert,
   };
   return statusCache;
 }
@@ -812,7 +1408,7 @@ function createWindow() {
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#2a1008', symbolColor: '#ff9d4d', height: 36 },
     autoHideMenuBar: true,
-    icon: path.join(__dirname, 'assets', 'icon.ico'),
+    icon: path.join(__dirname, 'assets', 'tray-icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -851,7 +1447,7 @@ function createWindow() {
 }
 
 function createTray() {
-  tray = new Tray(path.join(__dirname, 'assets', 'icon.ico'));
+  tray = new Tray(path.join(__dirname, 'assets', 'tray-icon.ico'));
   const contextMenu = Menu.buildFromTemplate([
     { label: '显示界面', click: () => mainWindow.show() },
     { type: 'separator' },
@@ -870,12 +1466,175 @@ function broadcast(channel, data) {
 
 // ---------------------------------------------------------------------------
 // DLL 注入（主方案，兼容对战平台）
-// 对战平台（11平台等）会重置 YY 目录、且用自定义加载器，mix 文件方案失效。
+// 对战平台（对战平台等）会重置 平台目录、且用自定义加载器，mix 文件方案失效。
 // 注入方案：游戏启动后把 W3ManaBars.dll 注入到 war3 进程，DllMain 会 hook vtable 显蓝，
-// 与零度助手 mb.dll 的 DoMana 注入原理一致，不受 YY 目录重置影响。
+// 与零度助手 mb.dll 的 DoMana 注入原理一致，不受 平台目录重置影响。
 // ---------------------------------------------------------------------------
 const { spawn } = require('child_process');
 let injectedPids = new Set();
+
+// ---------------------------------------------------------------------------
+// 显蓝守护壳授权管道：游戏目录里的 mix 只是加密守护壳，每次加载都要通过本管道向运行中的
+// 工具箱主进程做挑战-应答（HMAC-SHA256），拿到应答才能解出真实显蓝插件并在内存中运行。
+// 工具箱没运行 / 不是正版工具箱 -> 守护壳拿不到正确应答 -> 不加载显蓝。
+// ---------------------------------------------------------------------------
+const net = require('net');
+const GATE_PIPE_NAME = '\\\\.\\pipe\\War3ToolsGate_9c41';
+const GATE_SECRET = Buffer.from('8358d6808a35e582b9be0e25a7a339cd1d0b76f6b060311abc036a53e43d0947', 'hex');
+const GATE_PAYLOAD_KEY = Buffer.from('0387d83548831cf2ef1c1f7ca5197e6916b756cb1abf9d55b19bf26a834833ed', 'hex');
+let gateServer = null;
+
+function startGateServer() {
+  if (gateServer) return;
+  try {
+    gateServer = net.createServer((sock) => {
+      let buf = Buffer.alloc(0);
+      let handled = false;
+      sock.on('error', () => {});
+      sock.on('data', (d) => {
+        if (handled) return;
+        buf = Buffer.concat([buf, d]);
+        if (buf.length < 20) return;
+        handled = true;
+        if (buf.subarray(0, 4).toString('latin1') !== 'WTG1') { sock.destroy(); return; }
+        try {
+          const nonce = buf.subarray(4, 20);
+          const mac = crypto.createHmac('sha256', GATE_SECRET).update(nonce).digest();
+          const otp = crypto.createHmac('sha256', GATE_SECRET).update(Buffer.concat([nonce, Buffer.from('k')])).digest();
+          const wrap = Buffer.alloc(32);
+          for (let i = 0; i < 32; i++) wrap[i] = GATE_PAYLOAD_KEY[i] ^ otp[i];
+          sock.end(Buffer.concat([mac, wrap]));
+        } catch (e) { try { sock.destroy(); } catch (_) {} }
+      });
+    });
+    gateServer.on('error', (e) => {
+      log('ERROR', `[显蓝] 授权管道异常: ${e.message}`);
+      gateServer = null;
+      if (e.code === 'EADDRINUSE') setTimeout(startGateServer, 1500);
+    });
+    gateServer.listen(GATE_PIPE_NAME, () => log('INFO', '[显蓝] 授权管道已启动'));
+  } catch (e) {
+    log('ERROR', `[显蓝] 授权管道启动失败: ${e.message}`);
+    gateServer = null;
+  }
+}
+
+function stopGateServer() {
+  try { if (gateServer) gateServer.close(); } catch (e) {}
+  gateServer = null;
+}
+
+// 清理旧版本释放过的明文显蓝 DLL，运行时目录只保留加密守护壳
+function cleanupLegacyRuntime() {
+  try {
+    const dir = getRuntimeDir();
+    for (const name of ['W3ManaBars.dll', 'managuard.exe']) {
+      const p = path.join(dir, name);
+      if (fs.existsSync(p)) {
+        try { fs.unlinkSync(p); log('INFO', `[显蓝] 已清理旧版运行时文件 ${name}`); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// 显血模块
+// 1) 1.24e / 1.27：游戏自带「始终显示生命值条」，对应注册表 healthbars=1（已是 1 则不写）
+// 2) 1.20e：没有该选项，用 hp120.exe 给 Game.dll+0x17F141 打 1 字节内存补丁（0x74 -> 0x75）
+// ---------------------------------------------------------------------------
+const REG_WAR3_GAMEPLAY = 'HKCU\\Software\\Blizzard Entertainment\\Warcraft III\\Gameplay';
+function readHealthbarsReg() {
+  try {
+    const { execFileSync } = require('child_process');
+    const out = execFileSync('reg', ['query', REG_WAR3_GAMEPLAY, '/v', 'healthbars'], { windowsHide: true, timeout: 5000 }).toString('latin1');
+    const m = out.match(/healthbars\s+REG_DWORD\s+0x([0-9a-fA-F]+)/);
+    return m ? parseInt(m[1], 16) : null;
+  } catch (e) { return null; }
+}
+function writeHealthbarsReg(v) {
+  const { execFileSync } = require('child_process');
+  execFileSync('reg', ['add', REG_WAR3_GAMEPLAY, '/v', 'healthbars', '/t', 'REG_DWORD', '/d', String(v), '/f'], { windowsHide: true, timeout: 5000 });
+}
+// 确保原生显血开启；已经是 1 就不改动注册表
+function ensureHealthbarsOn() {
+  const cur = readHealthbarsReg();
+  if (cur === 1) return { ok: true, changed: false, value: 1 };
+  try {
+    writeHealthbarsReg(1);
+    log('INFO', `[显血] 注册表 healthbars 已设为 1（原值：${cur === null ? '未设置' : cur}）`);
+    return { ok: true, changed: true, value: 1 };
+  } catch (e) {
+    log('ERROR', `[显血] 写注册表 healthbars 失败: ${e.message}`);
+    return { ok: false, changed: false, error: e.message };
+  }
+}
+function clearHealthbars() {
+  const cur = readHealthbarsReg();
+  if (cur === 0 || cur === null) return { ok: true, changed: false, value: cur };
+  try {
+    writeHealthbarsReg(0);
+    log('INFO', '[显血] 已关闭原生显血（注册表 healthbars=0）');
+    return { ok: true, changed: true, value: 0 };
+  } catch (e) {
+    log('ERROR', `[显血] 关闭注册表 healthbars 失败: ${e.message}`);
+    return { ok: false, error: e.message };
+  }
+}
+let cachedHp120Path = null;
+function getHp120Path() {
+  if (!cachedHp120Path || !fs.existsSync(cachedHp120Path)) cachedHp120Path = extractRuntimeFile('hp120.exe');
+  return cachedHp120Path;
+}
+const hp120PatchedPids = new Set();   // 已成功打上 1.20e 显血补丁的进程
+const hp120CheckedPids = new Set();   // 已确认不是 1.20e / 不可处理的进程，避免重复尝试刷日志
+const hp120RetryCounts = new Map();   // Game.dll 尚未加载完的进程重试次数（避免常驻空进程无限重试）
+function runHp120(pid, mode) {
+  return new Promise((resolve) => {
+    try {
+      const exe = getHp120Path();
+      if (!exe) return resolve({ code: -1, out: 'no helper' });
+      const { execFile } = require('child_process');
+      execFile(exe, [String(pid), mode], { windowsHide: true, timeout: 6000 }, (err, stdout) => {
+        const code = err ? (typeof err.code === 'number' ? err.code : (err.killed ? -2 : -1)) : 0;
+        resolve({ code, out: String(stdout || '').trim() });
+      });
+    } catch (e) { resolve({ code: -1, out: e.message }); }
+  });
+}
+// 对检测到的魔兽进程尝试 1.20e 显血（1.20e 与 1.24e/1.27 可同时存在多个进程）
+async function tryHp120ForProcess(p) {
+  if (!p || !p.pid) return;
+  const pid = p.pid;
+  if (config.hpEnabled) {
+    if (hp120PatchedPids.has(pid) || hp120CheckedPids.has(pid)) return;
+    const r = await runHp120(pid, 'on');
+    if (r.code === 0) {
+      hp120PatchedPids.add(pid);
+      log('INFO', `[显血] 1.20e 显血已生效（PID ${pid}）：${r.out}`);
+    } else if (r.code === 3) {
+      hp120CheckedPids.add(pid);   // 不是 1.20e，原生显血走注册表
+    } else if (r.code === 5) {
+      // Game.dll 还没加载完，下一轮轮询再试；最多 15 次（约 1 分钟）
+      const n = (hp120RetryCounts.get(pid) || 0) + 1;
+      hp120RetryCounts.set(pid, n);
+      if (n >= 15) hp120CheckedPids.add(pid);
+    } else if (r.code === 4) {
+      hp120CheckedPids.add(pid);
+      log('WARN', `[显血] 1.20e 显血字节校验不符，已跳过（PID ${pid}）：${r.out}`);
+    } else {
+      hp120CheckedPids.add(pid);
+      log('WARN', `[显血] 1.20e 显血处理失败（PID ${pid}，退出码 ${r.code}）：${r.out}`);
+    }
+  }
+}
+function cleanupHpPidTracking(war3List) {
+  try {
+    const alive = new Set((war3List || []).map((p) => p.pid));
+    for (const pid of Array.from(hp120PatchedPids)) if (!alive.has(pid)) hp120PatchedPids.delete(pid);
+    for (const pid of Array.from(hp120CheckedPids)) if (!alive.has(pid)) hp120CheckedPids.delete(pid);
+    for (const pid of Array.from(hp120RetryCounts.keys())) if (!alive.has(pid)) hp120RetryCounts.delete(pid);
+  } catch (e) {}
+}
 
 // 关键：asar 内的 exe/dll 不能用虚拟路径直接执行，必须先解压到真实磁盘目录。
 function getRuntimeDir() {
@@ -925,22 +1684,29 @@ function extractRuntimeFile(name) {
     return null;
   }
 }
-let cachedInjectorPath = null, cachedDllPath = null;
+let cachedInjectorPath = null, cachedDllPath = null, cachedDll127Path = null;
 function getInjectorPath() {
   if (!cachedInjectorPath) cachedInjectorPath = extractRuntimeFile('injector.exe');
   return cachedInjectorPath;
 }
 function getDllPath() {
-  if (!cachedDllPath) cachedDllPath = extractRuntimeFile('W3ManaBars.dll');
+  if (!cachedDllPath) cachedDllPath = extractRuntimeFile('W3ManaBars.mix');
   return cachedDllPath;
+}
+// 1.27 显蓝：ManaBar127.mix 本身就是一个 DLL（.mix 只是改了后缀，LoadLibrary 照常能加载，带头重试线程）
+function getDll127Path() {
+  if (!cachedDll127Path) cachedDll127Path = extractRuntimeFile('ManaBar127.mix');
+  return cachedDll127Path;
 }
 
 // 确保 ini 在 war3.exe 同级目录（DLL 注入后 GetModuleFileName(NULL) 拿到的是 war3.exe 路径）
+// 两套 ini 都写：W3ManaBars.dll 只读 W3ManaBars.ini，ManaBar127.mix 只读 ManaBar127.ini，互不干扰
 function ensureIniNextToExe(war3Path) {
   if (!war3Path) return;
   try {
     const exeDir = path.dirname(war3Path);
     fs.writeFileSync(path.join(exeDir, 'W3ManaBars.ini'), buildIni(), 'utf8');
+    fs.writeFileSync(path.join(exeDir, 'ManaBar127.ini'), buildIni127(), 'utf8');
     log('INFO', `[显蓝] ini 已写入 exe 同级目录 ${exeDir}（颜色 ${config.manaColor}，高度 ${config.manaHeight}%）`);
   } catch (e) {
     log('ERROR', `[显蓝] 写 ini 到 exe 目录失败: ${e.message}`);
@@ -948,10 +1714,14 @@ function ensureIniNextToExe(war3Path) {
 }
 
 function injectInto(war3) {
+  if (!config.manaEnabled) return;  // 显蓝已关闭：不注入
   if (!war3 || !war3.pid || injectedPids.has(war3.pid)) return;
   const injector = getInjectorPath();
-  const dll = getDllPath();
-  if (!fs.existsSync(injector) || !fs.existsSync(dll)) {
+  // 按游戏目录里 Game.dll 的版本选注入哪个 DLL：1.27a/1.27b 用 ManaBar127.mix，其余用 W3ManaBars.dll
+  const exeDir = war3.path ? path.dirname(war3.path) : '';
+  const kind = exeDir ? manaKindForDir(exeDir) : 'legacy';
+  const dll = kind === 'v127' ? getDll127Path() : getDllPath();
+  if (!fs.existsSync(injector) || !dll || !fs.existsSync(dll)) {
     log('ERROR', '[显蓝] 注入器或 DLL 缺失，无法注入');
     return;
   }
@@ -959,6 +1729,7 @@ function injectInto(war3) {
   ensureIniNextToExe(war3.path);
   // 延迟 3 秒注入：等 Game.dll 加载、vtable 初始化
   setTimeout(() => {
+    if (!config.manaEnabled) return;   // 延迟期间用户关闭了显蓝
     if (injectedPids.has(war3.pid)) return;
     injectedPids.add(war3.pid);
     try {
@@ -967,14 +1738,132 @@ function injectInto(war3) {
       child.stdout.on('data', (d) => out += d);
       child.stderr.on('data', (d) => err += d);
       child.on('close', (code) => {
-        if (code === 0) log('INFO', `[显蓝] 注入成功 PID ${war3.pid}: ${out.trim()}`);
+        if (code === 0) log('INFO', `[显蓝] 注入成功 PID ${war3.pid}（${MANA_KINDS[kind].label}）: ${out.trim()}`);
         else log('ERROR', `[显蓝] 注入失败 PID ${war3.pid} (code ${code}): ${err.trim()}`);
       });
-      log('INFO', `[显蓝] 已尝试注入 PID ${war3.pid}`);
+      log('INFO', `[显蓝] 已尝试注入 PID ${war3.pid}（${MANA_KINDS[kind].label}）`);
     } catch (e) {
       log('ERROR', `[显蓝] 注入异常: ${e.message}`);
     }
   }, 3000);
+}
+
+// ---------------------------------------------------------------------------
+// 显蓝冲突检测：本软件显蓝开启时检测旧版显蓝（加加改键显蓝 / 零度助手显蓝）。
+// 默认只检测并在软件内弹窗提醒，由用户选择忽略；只有打开「显蓝冲突检测」按钮后
+// 才会自动关闭旧版显蓝助手。本软件显蓝关闭或退出后检测立即停止。
+// ---------------------------------------------------------------------------
+const manaConflictAcked = new Set();
+const manaConflictQueue = [];
+let manaConflictActive = null;
+let manaGuardActive = false;
+let manaGuardMode = null; // 'detect' | 'kill'
+let manaGuardReadOffset = 0;
+let manaGuardRemainder = '';
+let manaGuardPollTimer = null;
+
+function manaGuardCfgPath() {
+  return path.join(app.getPath('userData'), 'war3key_mana.cfg');
+}
+function manaGuardLogPath() {
+  return path.join(app.getPath('userData'), 'war3key_mana.log');
+}
+function writeManaGuardCfg(enabled, killMode) {
+  try {
+    fs.writeFileSync(manaGuardCfgPath(), `enabled=${enabled ? 1 : 0}\nkill=${killMode ? 1 : 0}\n`, 'utf8');
+  } catch (e) {}
+}
+function handleManaGuardEvent(ev) {
+  if (!ev) return;
+  if (ev.type === 'detect') {
+    log('WARN', `[显蓝] 检测到旧版${ev.name}正在运行（PID ${ev.pid}）`);
+    enqueueManaConflict({
+      key: `proc:${ev.which}:${ev.pid}`,
+      kind: 'process',
+      tool: ev.name,
+      pid: ev.pid,
+      message: `检测到${ev.name}正在运行，会与本软件显蓝冲突，建议关闭其中一个。`,
+    });
+  } else if (ev.type === 'kill') {
+    log('INFO', `[显蓝] 冲突检测已关闭旧版${ev.name}（PID ${ev.pid}）`);
+  } else if (ev.type === 'legacy') {
+    const tool = toolNameForLegacyModule(ev.module);
+    log('WARN', `[显蓝] 检测到魔兽 PID ${ev.pid} 已加载旧版显蓝模块 ${ev.module}`);
+    enqueueManaConflict({
+      key: `legacy:${ev.module}:${ev.pid}`,
+      kind: 'legacy',
+      tool,
+      pid: ev.pid,
+      module: ev.module,
+      message: `检测到${tool}已经进入游戏，会与本软件显蓝冲突，请关闭旧显蓝并重启魔兽争霸3。`,
+    });
+  }
+}
+
+function pollManaGuardEvents() {
+  if (!manaGuardActive) return;
+  try {
+    const p = manaGuardLogPath();
+    if (!fs.existsSync(p)) return;
+    const stat = fs.statSync(p);
+    if (stat.size < manaGuardReadOffset) { manaGuardReadOffset = 0; manaGuardRemainder = ''; }
+    if (stat.size === manaGuardReadOffset) return;
+    const len = stat.size - manaGuardReadOffset;
+    const buf = Buffer.alloc(len);
+    const fd = fs.openSync(p, 'r');
+    try { fs.readSync(fd, buf, 0, len, manaGuardReadOffset); } finally { fs.closeSync(fd); }
+    manaGuardReadOffset = stat.size;
+    const lines = (manaGuardRemainder + buf.toString('utf8')).split(/\r?\n/);
+    manaGuardRemainder = lines.pop() || '';
+    for (const line of lines) {
+      const ev = parseGuardLine(line);
+      if (ev && (ev.type === 'detect' || ev.type === 'kill' || ev.type === 'legacy')) handleManaGuardEvent(ev);
+    }
+  } catch (e) {}
+}
+
+function toolNameForLegacyModule(mod) {
+  const m = String(mod || '').toLowerCase();
+  if (m === 'mb.dll') return '零度助手显蓝';
+  if (m === 'manabars.dll') return '加加改键显蓝';
+  return '旧版显蓝';
+}
+
+function enqueueManaConflict(ev) {
+  if (!ev || !ev.key) return;
+  if (manaConflictAcked.has(ev.key)) return;
+  if (manaConflictActive && manaConflictActive.key === ev.key) return;
+  if (manaConflictQueue.some((x) => x.key === ev.key)) return;
+  manaConflictQueue.push(ev);
+  if (!manaConflictActive) manaConflictActive = manaConflictQueue.shift();
+  broadcast('status-update', refreshStatusCache(statusCache.war3));
+}
+
+function startManaGuard() {
+  if (!config.manaEnabled) return;
+  const wanted = config.manaConflictAutoClose ? 'kill' : 'detect';
+  if (manaGuardActive && manaGuardMode === wanted) return;
+  // 冲突检测已集成在常驻 keyagent.exe 内：只写轻量开关文件，不再额外启动 managuard.exe 和控制台窗口
+  writeManaGuardCfg(true, wanted === 'kill');
+  try { fs.writeFileSync(manaGuardLogPath(), ''); } catch (e) {}
+  manaGuardReadOffset = 0;
+  manaGuardRemainder = '';
+  manaGuardActive = true;
+  manaGuardMode = wanted;
+  if (!manaGuardPollTimer) manaGuardPollTimer = setInterval(pollManaGuardEvents, 400);
+  log('INFO', `[显蓝] 冲突检测已启动（${wanted === 'kill' ? '开启：自动关闭旧版显蓝' : '默认：仅提醒'}）`);
+}
+function stopManaGuard(clearState = true) {
+  const wasActive = manaGuardActive;
+  manaGuardActive = false;
+  manaGuardMode = null;
+  writeManaGuardCfg(false, false);
+  if (manaGuardPollTimer) { clearInterval(manaGuardPollTimer); manaGuardPollTimer = null; }
+  if (clearState) {
+    manaConflictQueue.length = 0;
+    manaConflictActive = null;
+  }
+  if (wasActive) log('INFO', '[显蓝] 冲突检测已停止');
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,17 +1907,23 @@ async function pollWar3() {
         config.war3Dirs.push(dir);
         saveConfig();
         needDeploy = true;
-        log('INFO', `[显蓝] 发现新魔兽目录 ${dir}（含YY文件夹支持）`);
+        log('INFO', `[显蓝] 发现新魔兽目录 ${dir}（含对战平台运行目录支持）`);
       }
     }
 
     // 对每一个新出现的进程（尤其新启动的游戏进程）都尝试注入。
-    // 11 平台会同时存在多个 war3.exe（常驻守护 + 真正游戏），必须逐个尝试，
+    // 对战平台会同时存在多个 war3.exe（常驻守护 + 真正游戏），必须逐个尝试，
     // 而不是只注入第一个残留进程。
     for (const p of war3List) {
       if (p.pid && !injectedPids.has(p.pid)) {
         injectInto(p);
       }
+    }
+
+    // 显血：清理已退出进程的记录；对检测到的进程尝试 1.20e 内存补丁（非阻塞，不拖慢轮询）
+    cleanupHpPidTracking(war3List);
+    if (config.hpEnabled) {
+      for (const p of war3List) tryHp120ForProcess(p);
     }
 
     // 状态变化才推送 UI
@@ -1048,6 +1943,11 @@ async function pollWar3() {
       } else {
         deployToAll();
       }
+      // 技能CD（运行期保护）：有新目录/游戏启动时补齐文件
+      if (config.skillcdEnabled) {
+        deploySkillcdToAll();
+        ensureAllowLocalFiles();
+      }
     }
   } catch (e) {
     log('ERROR', `[显蓝] 进程检测异常: ${e.message}`);
@@ -1060,29 +1960,28 @@ async function pollWar3() {
   }
 }
 
-// YY 目录守卫：对战平台（11平台等）启动时会重置 YY 目录，删掉我们放的 mix。
-// 这里高频（1秒）检查已知魔兽目录下的 YY 文件夹，一旦发现 War3.exe 存在但 mix 缺失/损坏，
-// 立即补写回去，尽力抓住"YY重置后、游戏加载前"的窗口。
-let guardMixMd5 = '';
+// 平台目录守卫：对战平台（对战平台等）启动时会重置 平台目录，删掉我们放的 mix。
+// 这里高频（1秒）检查已知魔兽目录下的 平台目录，一旦发现 War3.exe 存在但 mix 缺失/损坏，
+// 立即补写回去，尽力抓住"平台目录重置后、游戏加载前"的窗口。
 function guardYYDirs() {
-  const mixBuf = getMixBuffer();
-  if (!mixBuf) return;
-  // 计算内置 mix 的简易校验（用长度+前64字节，够用且快）
-  const crypto = require('crypto');
-  const md5 = crypto.createHash('md5').update(mixBuf).digest('hex');
-  guardMixMd5 = md5;
-
+  if (!config.manaEnabled) return;   // 显蓝已关闭：不再往对战平台目录补文件
   for (const root of config.war3Dirs) {
     const yys = findYYDirs(root);
     for (const yy of yys) {
-      // 只在 YY 里有 War3.exe 时才守卫（说明是被平台重置过的运行目录）
+      // 只在 平台目录 里有 War3.exe 时才守卫（说明是被平台重置过的运行目录）
       const war3exe = path.join(yy, 'War3.exe');
       if (!fs.existsSync(war3exe)) continue;
-      const mixPath = path.join(yy, 'W3ManaBars.mix');
-      const iniPath = path.join(yy, 'W3ManaBars.ini');
+      // 按这个目录对应魔兽的 Game.dll 版本选择方案（1.27 用 ManaBar127，其余用 W3ManaBars）
+      const kind = manaKindForDir(yy);
+      const k = MANA_KINDS[kind];
+      const mixBuf = getMixBuffer(kind);
+      if (!mixBuf) continue;
+      const md5 = crypto.createHash('md5').update(mixBuf).digest('hex');
+      const mixPath = path.join(yy, k.mix);
+      const iniPath = path.join(yy, k.ini);
       let needWrite = false;
       try {
-        if (!fs.existsSync(mixPath)) needWrite = true;
+        if (!fs.existsSync(mixPath) || !fs.existsSync(iniPath)) needWrite = true;
         else {
           const cur = fs.readFileSync(mixPath);
           if (crypto.createHash('md5').update(cur).digest('hex') !== md5) needWrite = true;
@@ -1091,10 +1990,10 @@ function guardYYDirs() {
       if (needWrite) {
         try {
           fs.writeFileSync(mixPath, mixBuf);
-          fs.writeFileSync(iniPath, buildIni(), 'utf8');
-          log('INFO', `[显蓝] YY守卫：已补写显蓝文件到 ${yy}`);
+          fs.writeFileSync(iniPath, kind === 'v127' ? buildIni127() : buildIni(), 'utf8');
+          log('INFO', `[显蓝] 目录守护：已补写 ${k.mix} 到 ${yy}`);
         } catch (e) {
-          log('ERROR', `[显蓝] YY守卫写入失败 ${yy}: ${e.message}`);
+          log('ERROR', `[显蓝] 目录守护写入失败 ${yy}: ${e.message}`);
         }
       }
     }
@@ -1103,7 +2002,7 @@ function guardYYDirs() {
 
 function startPolling() {
   pollWar3();  // 首次立即检测，之后由 pollWar3 内部递归调度（运行中 5s / 未运行 10s）
-  // YY 守卫：3 秒一次，只在魔兽运行且有已知目录时守卫（省 CPU）
+  // 目录守护：3 秒一次，只在魔兽运行且有已知目录时守卫（省 CPU）
   setInterval(() => {
     if (statusCache.war3 && config.war3Dirs.length > 0) {
       const t0 = Date.now();
@@ -1111,6 +2010,23 @@ function startPolling() {
       perfRecord('guardYYDirs', Date.now() - t0);
     }
   }, 3000);
+}
+
+// 音乐暂停热键：keyagent 在游戏内按下热键后写入令牌文件，主进程轮询并通知界面切换播放/暂停
+let musicHotkeyLastToken = null;
+function startMusicHotkeyWatch() {
+  const p = path.join(app.getPath('userData'), 'war3key_music_toggle.txt');
+  try { musicHotkeyLastToken = fs.existsSync(p) ? String(fs.readFileSync(p, 'utf8')).trim() : ''; } catch (e) { musicHotkeyLastToken = ''; }
+  setInterval(() => {
+    try {
+      if (!fs.existsSync(p)) return;
+      const token = String(fs.readFileSync(p, 'utf8')).trim();
+      if (token && token !== musicHotkeyLastToken) {
+        musicHotkeyLastToken = token;
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('music-hotkey');
+      }
+    } catch (e) {}
+  }, 250);
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,7 +2420,7 @@ function maybeAutoCheckUpdate() {
         const n = new Notification({
           title: '魔兽工具箱火速版 有更新',
           body: `发现新版本 V${r.latest}（当前 V${r.current}），点击查看。`,
-          icon: path.join(__dirname, 'assets', 'icon.ico'),
+          icon: path.join(__dirname, 'assets', 'tray-icon.ico'),
         });
         n.on('click', () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } });
         n.show();
@@ -1539,6 +2455,9 @@ function registerIpc() {
   ipcMain.handle('get-config', () => ({
     manaColor: config.manaColor,
     manaHeight: config.manaHeight,
+    manaEnabled: config.manaEnabled,
+    manaConflictAutoClose: config.manaConflictAutoClose === true,
+    hpEnabled: config.hpEnabled,
     cameraEnabled: config.cameraEnabled,
   }));
 
@@ -1585,7 +2504,7 @@ function registerIpc() {
     const r = deployToAll();
     broadcast('status-update', refreshStatusCache(statusCache.war3));
     log('INFO', `[显蓝] 用户设置颜色 ${config.manaColor}`);
-    if (r.ok || r.reason === 'no-dir') return { ok: true, pending: r.reason === 'no-dir' };
+    if (r.ok || r.reason === 'no-dir' || r.reason === 'disabled') return { ok: true, pending: r.reason === 'no-dir' };
     return { ok: false, error: '部署失败' };
   });
 
@@ -1599,11 +2518,88 @@ function registerIpc() {
     const r = deployToAll();
     broadcast('status-update', refreshStatusCache(statusCache.war3));
     log('INFO', `[显蓝] 用户设置高度 ${config.manaHeight}%`);
-    if (r.ok || r.reason === 'no-dir') return { ok: true, pending: r.reason === 'no-dir' };
+    if (r.ok || r.reason === 'no-dir' || r.reason === 'disabled') return { ok: true, pending: r.reason === 'no-dir' };
     return { ok: false, error: '部署失败' };
   });
 
-  // 强制关闭所有魔兽进程（含 11 平台残留的僵尸 war3.exe）
+  // 显蓝总开关：关闭时清理魔兽目录（含 平台目录）里的显蓝文件并停止注入；开启时重新部署
+  ipcMain.handle('set-mana-enabled', (e, enabled) => {
+    const on = !!enabled;
+    if (on === config.manaEnabled) return { ok: true, enabled: on, removed: 0, running: !!statusCache.war3 };
+    config.manaEnabled = on;
+    saveConfig();
+    let removed = 0;
+    if (on) {
+      const r = deployToAll();
+      startManaGuard();
+      log('INFO', `[显蓝] 用户开启显蓝（${r.ok ? '已部署到 ' + r.count + ' 个目录' : r.reason || '部署失败'}）`);
+    } else {
+      removed = removeManaFromAll();
+      stopManaGuard();
+      injectedPids.clear();   // 清空注入记录：重新开启后当前进程也能重新注入
+      log('INFO', `[显蓝] 用户关闭显蓝（已清理 ${removed} 个显蓝文件，不再注入）`);
+    }
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return { ok: true, enabled: on, removed, running: !!statusCache.war3 };
+  });
+
+  // 显蓝冲突检测：默认关闭（只检测弹窗提醒）；开启后自动关闭旧版显蓝助手
+  ipcMain.handle('set-mana-conflict-auto-close', (e, enabled) => {
+    const on = !!enabled;
+    config.manaConflictAutoClose = on;
+    saveConfig();
+    manaConflictQueue.length = 0;
+    manaConflictActive = null;
+    if (config.manaEnabled) startManaGuard();
+    log('INFO', `[显蓝] 显蓝冲突检测：${on ? '已开启（自动关闭旧版显蓝）' : '已关闭（仅提醒）'}`);
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return { ok: true, enabled: on };
+  });
+
+  // 用户在冲突提醒弹窗里点「知道了，忽略」：本次不再重复提醒该冲突
+  ipcMain.handle('ack-mana-conflict', (e, key) => {
+    const k = String(key || '');
+    if (k) manaConflictAcked.add(k);
+    if (manaConflictActive && manaConflictActive.key === k) {
+      manaConflictActive = manaConflictQueue.shift() || null;
+    }
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return { ok: true };
+  });
+
+  // 显血总开关：开=写注册表 healthbars=1（已是1不改）+ 对运行中的 1.20e 打补丁；关=注册表写 0 + 尝试还原已打补丁的 1.20e 进程
+  ipcMain.handle('set-hp-enabled', async (e, enabled) => {
+    const on = !!enabled;
+    if (on === config.hpEnabled) return { ok: true, enabled: on, changed: false };
+    config.hpEnabled = on;
+    saveConfig();
+    let changed = false;
+    if (on) {
+      const r = ensureHealthbarsOn();
+      changed = !!r.changed;
+      log('INFO', `[显血] 用户开启显血（原生注册表${changed ? '已更新为 1' : '已是开启状态'}${r.ok ? '' : '，写入失败: ' + r.error}）`);
+      // 对当前正在运行的魔兽进程补一次 1.20e 补丁
+      try {
+        const war3List = await detectWar3Async();
+        for (const p of war3List) tryHp120ForProcess(p);
+      } catch (err) {}
+    } else {
+      const r = clearHealthbars();
+      changed = !!r.changed;
+      log('INFO', '[显血] 用户关闭显血（原生注册表 healthbars 已置 0）');
+      // 尝试把仍在运行的 1.20e 进程还原（退出游戏后自然失效）
+      for (const pid of Array.from(hp120PatchedPids)) {
+        const rr = await runHp120(pid, 'off');
+        log('INFO', `[显血] 还原 1.20e 显血（PID ${pid}）：${rr.out || rr.code}`);
+      }
+      hp120PatchedPids.clear();
+      hp120CheckedPids.clear();
+    }
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return { ok: true, enabled: on, changed, running: !!statusCache.war3 };
+  });
+
+  // 强制关闭所有魔兽进程（含 对战平台残留的僵尸 war3.exe）
   ipcMain.handle('kill-war3', async () => {
     const { execFile } = require('child_process');
     const names = ['war3.exe', 'Warcraft III.exe', 'frozen throne.exe', 'war3x.exe'];
@@ -1643,6 +2639,23 @@ function registerIpc() {
     return r;
   });
 
+  // 插件生效体检：换路径/重装魔兽导致插件未生效时，一键重新部署
+  ipcMain.handle('repair-plugins', () => {
+    const r = repairAllPlugins();
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return r;
+  });
+
+  // 玩家选择「忽略」：记住当前状态，不再重复提醒（下次路径再变化会重新提醒）
+  ipcMain.handle('ack-plugin-alert', () => {
+    const fp = currentWar3Fingerprint();
+    alertDismissedFingerprint = fp;
+    config.war3Fingerprint = fp;
+    try { saveConfig(); } catch (e) {}
+    broadcast('status-update', refreshStatusCache(statusCache.war3));
+    return { ok: true };
+  });
+
   // ===== 单机AI =====
 
   // 获取单机AI 信息（路径、目录、工具是否存在）
@@ -1680,25 +2693,20 @@ function registerIpc() {
   // 手动设置 war3.exe 路径
   ipcMain.handle('set-war3-exe', (e, p) => setWar3ExePath(p));
 
-  // 自动搜索 war3.exe（跳过 YY 目录，单机模式无法启动）
+  // 自动搜索 war3.exe（跳过 平台目录，单机模式无法启动）
   ipcMain.handle('auto-detect-war3', async () => {
-    let found = '';
     try {
-      const list = await detectWar3Async();
-      for (const p of list) {
-        if (!p || !p.path) continue;
-        if (path.basename(path.dirname(p.path)).toUpperCase() === 'YY') continue;
-        found = p.path;
-        break;
+      const found = await autoFindWar3Exe();
+      if (!found.ok || !found.best) {
+        return { ok: false, error: '未找到魔兽争霸3，请点「浏览」手动选择魔兽根目录的 war3.exe' };
       }
-    } catch (e) {}
-    if (!found) {
-      for (const d of aiDirs()) {
-        try { const cand = path.join(d, 'war3.exe'); if (fs.existsSync(cand)) { found = cand; break; } } catch (e) {}
-      }
+      const res = setWar3ExePath(found.best);
+      // 返回实际找到的目录列表，方便界面提示；全部已排除 平台目录 路径
+      const safeList = found.candidates.filter(isValidWar3RootExe);
+      return { ...(res || {}), ok: true, foundCount: safeList.length, candidates: safeList };
+    } catch (e) {
+      return { ok: false, error: '自动搜索失败：' + (e && e.message ? e.message : e) };
     }
-    if (!found) return { ok: false, error: '未检测到魔兽争霸3（已排除 YY 文件夹），请点「浏览」手动选择魔兽根目录的 war3.exe' };
-    return setWar3ExePath(found);
   });
 
   // 一键修复无法创建AI地图（强制注入 War3Patch.mpq：不管目录里有没有同名文件，都覆盖写入我们的定制版）
@@ -1709,7 +2717,7 @@ function registerIpc() {
     if (!fs.existsSync(src)) return { ok: false, error: '内置 War3Patch.mpq 缺失' };
     let copied = 0, failed = 0;
     for (const root of dirs) {
-      // 单机AI 只用魔兽根目录（严禁 YY 目录）
+      // 单机AI 只用魔兽根目录（严禁 平台目录）
       const dest = path.join(root, 'War3Patch.mpq');
       try {
         // 强制覆盖：我们的是定制版，文件表面相同但内容不同，必须覆盖
@@ -1736,11 +2744,14 @@ function registerIpc() {
   // 启动魔兽争霸3（用用户指定路径，找不到再从已知目录里找 war3.exe）
   ipcMain.handle('launch-war3', () => {
     let exe = config.war3ExePath;
-    // 严禁 YY 目录：单机模式无法启动对战平台的 war3.exe
-    if (exe && path.basename(path.dirname(exe)).toUpperCase() === 'YY') exe = '';
+    // 严禁 平台目录：单机模式无法启动对战平台的 war3.exe（任何层级的 平台目录 路径都拒绝）
+    if (exe && !isValidWar3RootExe(exe)) exe = '';
     if (!exe || !fs.existsSync(exe)) {
       for (const d of aiDirs()) {
-        try { const cand = path.join(d, 'war3.exe'); if (fs.existsSync(cand)) { exe = cand; break; } } catch (e) {}
+        try {
+          const cand = path.join(d, 'war3.exe');
+          if (isValidWar3RootExe(cand)) { exe = cand; break; }
+        } catch (e) {}
       }
     }
     if (!exe || !fs.existsSync(exe)) return { ok: false, error: '未找到 war3.exe，请先设置魔兽路径' };
@@ -1938,6 +2949,8 @@ function registerIpc() {
       const keepAuthors = config.videoAuthors;
       config.manaColor = '2F6BFF';
       config.manaHeight = 100;
+      config.manaEnabled = true;
+      config.hpEnabled = true;
       config.war3Dirs = [];
       config.cameraEnabled = true;
       config.liveNotify = false;
@@ -1948,7 +2961,7 @@ function registerIpc() {
       config.tabOrder = DEFAULT_TAB_ORDER.slice();
       config.liveRooms = keepRooms;
       config.videoAuthors = keepAuthors;
-      config.recordSettings = { format: 'mp4', fps: 30, res: '1280x720', quality: 'low', audioMode: 'both', watermark: true, gamma: 0.1, saveDir: '' };
+      config.recordSettings = { format: 'mp4', fps: 30, res: '960x540', quality: 'low', audioMode: 'both', watermark: true, gamma: 0.1, saveDir: '' };
       saveConfig();
       log('INFO', '[设置] 已恢复初始设置（保留视频与直播链接）');
       return { ok: true };
@@ -1971,7 +2984,7 @@ function registerIpc() {
       // 只删用户设置/运行状态，不动 Cache、GPUCache、Code Cache 等纯缓存目录
       const settingFiles = [
         'war3tools-config.json', 'war3key.conf', 'war3key_active.txt',
-        'war3key_diag.log', '更新日志.txt', 'Preferences', 'Local State',
+        'war3key_diag.log', 'war3key_mana.cfg', 'war3key_mana.log', '更新日志.txt', 'Preferences', 'Local State',
       ];
       for (const name of settingFiles) {
         try { fs.unlinkSync(path.join(ud, name)); } catch (e) {}
@@ -1990,13 +3003,16 @@ function registerIpc() {
       return { ok: false, error: err.message };
     }
   });
-  // 检查所有直播间开播状态：优先读缓存（主进程每 5 分钟串行检测已更新），无缓存才现场检测，避免重复请求
+  // 检查所有直播间开播状态：优先读缓存，无缓存才现场检测。
+  // 重要：检测开关关闭时绝不发起任何网络请求，只返回本次运行已经缓存的旧状态。
   ipcMain.handle('check-live-rooms', async () => {
+    const plan = planLiveCheck(config.detectionEnabled, config.liveRooms, liveStatusCache);
     const results = [];
-    for (const room of config.liveRooms) {
-      const cached = liveStatusCache.get(room.id);
-      if (cached) {
-        results.push({ id: room.id, online: cached.online, viewers: cached.viewers, title: cached.title, error: '' });
+    for (const item of plan) {
+      const room = item.room;
+      if (!room) continue;
+      if (!item.shouldFetch) {
+        results.push(toCachedResult(room, item.cached));
         continue;
       }
       let st;
@@ -2005,15 +3021,17 @@ function registerIpc() {
         if (!st.error) {
           liveStatusCache.set(room.id, { online: st.online, viewers: st.viewers, title: st.title, checkedAt: Date.now() });
         } else {
-          st = { online: false, error: '', viewers: null };
+          const prev = liveStatusCache.get(room.id);
+          st = prev ? { online: prev.online, viewers: prev.viewers, title: prev.title, error: '' } : { online: false, error: '', viewers: null };
         }
       } catch (e) {
-        st = { online: false, error: '', viewers: null };
+        const prev = liveStatusCache.get(room.id);
+        st = prev ? { online: prev.online, viewers: prev.viewers, title: prev.title, error: '' } : { online: false, error: '', viewers: null };
       }
       results.push({ id: room.id, ...st });
       await new Promise((r) => setTimeout(r, 500));
     }
-    return { ok: true, results };
+    return { ok: true, results, detectionEnabled: config.detectionEnabled };
   });
 
   // ---- 魔兽视频作者 ----
@@ -2258,7 +3276,7 @@ function registerIpc() {
   // 全局 ffmpeg 录制进程引用（用于停止）
   let recordProc = null;
   let recordAborted = false;
-  const trayNormalIcon = path.join(__dirname, 'assets', 'icon.ico');
+  const trayNormalIcon = path.join(__dirname, 'assets', 'tray-icon.ico');
   const trayRecordIcon = path.join(__dirname, 'assets', 'tray-recording.png');
 
   // 托盘图标切换：录制中显示红点，结束恢复普通图标（参考 OBS 机制）
@@ -2279,7 +3297,7 @@ function registerIpc() {
     if (recordProc) return { ok: false, error: '已有录制在进行中' };
 
     const {
-      format = 'mp4', fps = 30, width = 1920, height = 1080,
+      format = 'mp4', fps = 30, width = 960, height = 540,
       audioMode = '', micDevice = '', outputPath = '', quality = 'medium',
       watermarkEnabled = true, gamma = 0,
     } = opts;
@@ -2524,50 +3542,119 @@ function registerIpc() {
   // ---- 改键 ----
   ipcMain.handle('get-keybind', () => ({ ok: true, keybind: config.keybind, defaults: defaultKeybindSchemes() }));
 
-  // 导入改键方案（.ini 兼容加加助手；也支持我们导出的 .json 完整备份）
+  // 手动导入方案：一次可选择多个 .ini / .json / 本软件加密 .w3kb（最多合并 60 套方案）
   ipcMain.handle('import-keybind-scheme', async () => {
     try {
       const r = await dialog.showOpenDialog(mainWindow, {
-        title: '导入改键方案',
-        properties: ['openFile'],
-        filters: [{ name: '改键方案 (*.ini;*.json)', extensions: ['ini', 'json'] }, { name: '所有文件', extensions: ['*'] }],
+        title: '手动导入方案（可一次选择多个文件，最多 60 个）',
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: '改键方案与加密备份 (*.ini;*.json;*.w3kb)', extensions: ['ini', 'json', 'w3kb'] },
+          { name: '火速版加密方案 (*.w3kb)', extensions: ['w3kb'] },
+          { name: '其他软件改键方案 (*.ini;*.json)', extensions: ['ini', 'json'] },
+          { name: '所有文件', extensions: ['*'] },
+        ],
       });
       if (r.canceled || !r.filePaths || !r.filePaths.length) return { ok: false, canceled: true };
-      const fp = r.filePaths[0];
-      const parsed = parseKeybindFile(fs.readFileSync(fp, 'utf8'), fp);
-      if (parsed.schemes) return { ok: true, schemes: parsed.schemes };
-      if (!Object.keys(parsed.mappings || {}).length) return { ok: false, error: '文件里没有可用的改键映射' };
-      return { ok: true, name: parsed.name, mappings: parsed.mappings };
+      return buildManualImportResult(r.filePaths, {
+        readFileSync: fs.readFileSync,
+        isVaultFile,
+        decryptVault,
+        ensureGroupSchemes,
+        parseKeybindFile,
+        maxSchemes: 60,
+      });
     } catch (err) {
       return { ok: false, error: err.message };
     }
   });
 
-  // 导出当前改键方案：.ini 可直接给加加助手用；.json 可完整备份
+  // 一键导入其他软件的方案：选择包含改键方案的文件夹，自动导入第一层全部 .ini（子文件夹忽略）
+  ipcMain.handle('import-keybind-batch', async () => {
+    try {
+      let defaultPath;
+      try {
+        if (config.keybind.lastImportDir && fs.existsSync(config.keybind.lastImportDir)) defaultPath = config.keybind.lastImportDir;
+      } catch (e) {}
+      const r = await dialog.showOpenDialog(mainWindow, {
+        title: '一键导入其他软件的方案（请选择文件夹）',
+        properties: ['openDirectory'],
+        defaultPath,
+      });
+      if (r.canceled || !r.filePaths || !r.filePaths.length) return { ok: false, canceled: true };
+      const dir = r.filePaths[0];
+      const res = buildImportedSchemesFromKeyDim(dir);
+      if (!res.ok) return res;
+      if (!res.schemes.length) return { ok: false, error: '所选文件夹第一层没有可导入的改键方案（子文件夹不导入）' };
+      config.keybind.lastImportDir = dir;
+      saveConfig();
+      return res;
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // 本机改键一键导入：自动搜索本机已有改键方案（只取第一层 .ini）
+  ipcMain.handle('import-keybind-local', async () => {
+    try {
+      const candidates = findKeyDimDirs({
+        userHome: app.getPath('home'),
+        timeoutMs: 6000,
+        maxDepth: 5,
+      });
+      if (!candidates.length) {
+        return { ok: false, error: '没有在本机找到可一键导入的改键方案' };
+      }
+      let lastErr = '';
+      for (const cand of candidates) {
+        if (!isKeyDimDir(cand.dir)) continue; // 只认标准改键方案目录
+        const res = buildImportedSchemesFromKeyDim(cand.dir);
+        if (res.ok && res.schemes.length) {
+          config.keybind.lastImportDir = cand.dir;
+          saveConfig();
+          // 不把内部搜索路径返回给界面，避免在说明文字里暴露实现细节
+          return { ok: true, dir: '', schemes: res.schemes, totalFiles: res.totalFiles, skipped: res.skipped, searched: candidates.length };
+        }
+        lastErr = res.error || lastErr;
+      }
+      return { ok: false, error: lastErr || '找到了相关文件夹，但第一层没有可导入的改键方案' };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // 导出：把当前选中的游戏目录下的全部方案一次性导出为加密文件（.w3kb，仅本软件可识别）
   ipcMain.handle('export-keybind-scheme', async () => {
     try {
       const kb = config.keybind;
-      const scheme = (kb.schemes || []).find((s) => s && s.id === kb.current) || { name: '方案', mappings: {} };
+      const group = activeKeybindGroup(kb) || { current: 1, name: '默认', schemes: kb.schemes || [] };
+      const schemes = ensureGroupSchemes(group.schemes || []).map((s) => ({
+        id: s.id,
+        name: String(s.name || ('自定义 ' + s.id)).slice(0, 60),
+        mappings: (s.mappings && typeof s.mappings === 'object') ? { ...s.mappings } : {},
+      }));
+      const nonEmpty = schemes.filter((s) => Object.keys(s.mappings).length).length;
+      if (!nonEmpty) return { ok: false, error: '当前目录里还没有可导出的改键方案' };
+      const safeName = String(group.name || '默认').replace(/[\\/:*?"<>|]/g, '_') || '默认';
       const r = await dialog.showSaveDialog(mainWindow, {
-        title: '导出改键方案',
-        defaultPath: String(scheme.name || '方案').replace(/[\\/:*?"<>|]/g, '_') + '.ini',
-        filters: [{ name: '加加改键方案 (*.ini)', extensions: ['ini'] }, { name: '完整备份 (*.json)', extensions: ['json'] }],
+        title: '导出当前目录全部方案（加密）',
+        defaultPath: safeName + '-改键方案备份.w3kb',
+        filters: [{ name: '火速版加密方案 (*.w3kb)', extensions: ['w3kb'] }],
       });
       if (r.canceled || !r.filePath) return { ok: false, canceled: true };
-      const isJson = String(r.filePath).toLowerCase().endsWith('.json');
-      let content;
-      if (isJson) {
-        content = JSON.stringify({ name: scheme.name, mappings: scheme.mappings || {} }, null, 2);
-      } else {
-        const lines = ['[DimHotKey]', ''];
-        for (const src of Object.keys(scheme.mappings || {})) {
-          const dst = String(scheme.mappings[src] || '').trim();
-          if (src && dst) lines.push(src + '=' + dst.split('+').join(':'));
-        }
-        content = lines.join('\n') + '\n';
-      }
-      fs.writeFileSync(r.filePath, content, 'utf8');
-      return { ok: true, path: r.filePath };
+      let outPath = r.filePath;
+      if (!/\.w3kb$/i.test(outPath)) outPath += '.w3kb';
+      const payload = {
+        fmt: 'WTKB-INTERNAL-V2',
+        kind: 'keybind-group',
+        version: 2,
+        groupName: String(group.name || '默认').slice(0, 20),
+        exportedAt: new Date().toISOString(),
+        schemes,
+      };
+      const buf = encryptVault(payload);
+      fs.writeFileSync(outPath, buf);
+      return { ok: true, path: outPath, count: 60, nonEmpty, encrypted: true };
     } catch (err) {
       return { ok: false, error: err.message };
     }
@@ -2590,10 +3677,20 @@ function registerIpc() {
   ipcMain.handle('get-timer', () => ({ ok: true, timer: config.timer || { enabled: false, mod: 1, key: 80 } }));
   ipcMain.handle('set-timer', (e, t) => {
     if (t && typeof t === 'object') {
-      config.timer = config.timer || { enabled: false, mod: 1, key: 80 };
+      config.timer = config.timer || { enabled: false, mod: DEFAULT_HOTKEYS.timer.mod, key: DEFAULT_HOTKEYS.timer.key };
       if (typeof t.enabled === 'boolean') config.timer.enabled = t.enabled;
-      if (t.mod) config.timer.mod = t.mod;
-      if (t.key) config.timer.key = t.key;
+      if (typeof t.mod !== 'undefined' || typeof t.key !== 'undefined') {
+        const mod = typeof t.mod === 'number' ? t.mod : config.timer.mod;
+        const key = typeof t.key === 'number' ? t.key : config.timer.key;
+        if (!isValidHotkey(mod, key)) return { ok: false, error: '无效的快捷键，请使用组合键或 F1-F12' };
+        const conflict = findHotkeyConflict({ mod, key }, [
+          { name: '改键切换方案', hotkey: { mod: config.keybind.switchMod, key: config.keybind.switchKey } },
+          { name: '音乐暂停/继续', hotkey: config.musicHotkey },
+        ]);
+        if (conflict) return { ok: false, error: `快捷键 ${conflict.label} 已被「${conflict.name}」占用，请换一个` };
+        config.timer.mod = mod;
+        config.timer.key = key;
+      }
     }
     saveConfig();
     return { ok: true, timer: config.timer };
@@ -2601,29 +3698,68 @@ function registerIpc() {
 
   ipcMain.handle('set-keybind', (e, patch) => {
     if (patch && typeof patch === 'object') {
+      // 先校验切换方案热键，不合法/冲突时不改动其它字段
+      if (typeof patch.switchMod !== 'undefined' || typeof patch.switchKey !== 'undefined') {
+        const mod = typeof patch.switchMod === 'number' ? patch.switchMod : config.keybind.switchMod;
+        const key = typeof patch.switchKey === 'number' ? patch.switchKey : config.keybind.switchKey;
+        if (!isValidHotkey(mod, key)) return { ok: false, error: '无效的快捷键，请使用组合键或 F1-F12' };
+        const conflict = findHotkeyConflict({ mod, key }, [
+          { name: '计时器热键', hotkey: config.timer },
+          { name: '音乐暂停/继续', hotkey: config.musicHotkey },
+        ]);
+        if (conflict) return { ok: false, error: `快捷键 ${conflict.label} 已被「${conflict.name}」占用，请换一个` };
+        config.keybind.switchMod = mod;
+        config.keybind.switchKey = key;
+      }
       if (typeof patch.enabled === 'boolean') config.keybind.enabled = patch.enabled;
       if (typeof patch.chatSafe === 'boolean') config.keybind.chatSafe = patch.chatSafe;
       if (typeof patch.current === 'number') config.keybind.current = patch.current;
       if (Array.isArray(patch.schemes)) config.keybind.schemes = patch.schemes;
+      // 游戏目录分组（最多 20 个，每个目录独立 60 套方案）
+      if (typeof patch.activeGroupId !== 'undefined') config.keybind.activeGroupId = Number(patch.activeGroupId);
+      if (Array.isArray(patch.groups)) config.keybind.groups = patch.groups;
+      if (Array.isArray(patch.groups) || typeof patch.activeGroupId !== 'undefined' || typeof patch.current === 'number' || Array.isArray(patch.schemes)) {
+        ensureKeybindGroups(config.keybind);
+      }
     }
     saveConfig();
     return { ok: true, keybind: config.keybind };
   });
+
+  // ---- 音乐暂停 / 继续热键 ----
+  ipcMain.handle('get-music-hotkey', () => ({ ok: true, hotkey: config.musicHotkey || { ...DEFAULT_HOTKEYS.music } }));
+  ipcMain.handle('set-music-hotkey', async (e, hk) => {
+    const mod = hk && typeof hk.mod === 'number' ? hk.mod : config.musicHotkey.mod;
+    const key = hk && typeof hk.key === 'number' ? hk.key : config.musicHotkey.key;
+    if (!isValidHotkey(mod, key)) return { ok: false, error: '无效的快捷键，请使用组合键或 F1-F12' };
+    const conflict = findHotkeyConflict({ mod, key }, [
+      { name: '改键切换方案', hotkey: { mod: config.keybind.switchMod, key: config.keybind.switchKey } },
+      { name: '计时器热键', hotkey: config.timer },
+    ]);
+    if (conflict) return { ok: false, error: `快捷键 ${conflict.label} 已被「${conflict.name}」占用，请换一个` };
+    config.musicHotkey = { mod, key };
+    saveConfig();
+    writeKeybindConf();
+    try {
+      stopKeybindAgent();
+      await new Promise((r) => setTimeout(r, 300));
+      startKeybindAgent();
+    } catch (err) {}
+    return { ok: true, hotkey: config.musicHotkey };
+  });
   ipcMain.handle('apply-keybind', async () => {
     try {
       const kb = config.keybind;
+      const group = activeKeybindGroup(kb) || { current: kb.current || 1 };
       writeKeybindConf();
       // 关键：每次应用都先彻底关闭旧进程（等价于用户手动"关掉开关"），等它死透，再启动新的
+      // 音乐暂停热键需要常驻监听，所以即使改键/计时器都关闭也保持后台程序运行
       stopKeybindAgent();
       await new Promise((r) => setTimeout(r, 300));
-      const timerOn = !!(config.timer && config.timer.enabled);
-      if (kb.enabled || timerOn) {
-        const ok = startKeybindAgent();
-        // 后台启动后再写一次 active id：既和 conf 的 current 对齐，也防止旧进程的旧 id 拉回界面
-        if (ok) writeActiveIdFile(kb.current);
-        return ok ? { ok: true, running: true, current: kb.current } : { ok: false, error: '改键程序启动失败' };
-      }
-      return { ok: true, running: false };
+      const ok = startKeybindAgent();
+      // 后台启动后再写一次 active id：既和 conf 的 current 对齐，也防止旧进程的旧 id 拉回界面
+      if (ok) writeActiveIdFile(group.current);
+      return ok ? { ok: true, running: true, current: group.current } : { ok: false, error: '改键程序启动失败' };
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -2712,23 +3848,43 @@ if (!gotLock) {
     configPath = path.join(app.getPath('userData'), 'war3tools-config.json');
     loadConfig();
     initLog();
+    startGateServer();
+    cleanupLegacyRuntime();
+    // 显血：启动时确保 1.24e/1.27 原生显血注册表开启（已经是 1 不改）
+    if (config.hpEnabled) {
+      try { ensureHealthbarsOn(); } catch (e) { log('ERROR', `[显血] 启动初始化失败: ${e.message}`); }
+    }
     registerIpc();
     createWindow();
     createTray();
+    // 技能CD 运行期保护：启动时先擦除所有残留明文，再按开关重新部署；同时保障本地文件加载开启
+    try {
+      cleanupSkillcdAll();
+      if (config.skillcdEnabled) {
+        deploySkillcdToAll();
+        ensureAllowLocalFiles();
+        log('INFO', '[技能CD] 启动已重新部署（退出软件时自动擦除）');
+      }
+      // 血条优化/防崩溃依赖本地文件：单机魔兽必须 Allow Local Files=1
+      if (isPluginEnabled('healthbar') || isPluginEnabled('anticrash')) ensureAllowLocalFiles();
+    } catch (e) { log('ERROR', `[插件] 启动初始化失败: ${e.message}`); }
     // 首次启动时读取安装器选择的语言（异步）
     applyInstallerLanguage();
     // 启动时把改键/计时器配置落盘：两个开关都关时确保后台程序不残留
     try {
       writeKeybindConf();
-      writeActiveIdFile(config.keybind.current);
-      const timerOn = !!(config.timer && config.timer.enabled);
-      if (config.keybind.enabled || timerOn) startKeybindAgent();
-      else stopKeybindAgent();
+      writeActiveIdFile((activeKeybindGroup(config.keybind) || { current: 1 }).current);
+      // 显蓝冲突检测开关先归零，等后台程序启动后再按实际显蓝开关打开，避免残留旧检测状态
+      writeManaGuardCfg(false, false);
+      // 音乐暂停热键需要常驻监听，后台程序始终启动
+      startKeybindAgent();
     } catch (e) {}
     // 启动时把配置同步到所有已知目录
     deployToAll();
+    if (config.manaEnabled) startManaGuard();
     refreshStatusCache(null);
     startPolling();
+    startMusicHotkeyWatch();
     presetLiveRooms();
     presetVideoAuthors();
     startLivePolling();
@@ -2742,6 +3898,14 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     app.isQuitting = true;
+    stopGateServer();
+    try { stopManaGuard(); } catch (e) {}
+    try { stopKeybindAgent(); } catch (e) {}
+    // 技能CD 运行期保护：退出软件即擦除部署到魔兽目录的文件，卸载后无法继续使用
+    try {
+      const removed = cleanupSkillcdAll();
+      log('INFO', `[技能CD] 退出清理完成（${removed} 个文件）`);
+    } catch (e) {}
     saveConfig();
     log('INFO', '=== 显蓝工具退出 ===');
   });
@@ -2750,3 +3914,4 @@ if (!gotLock) {
     // 保持托盘运行
   });
 }
+

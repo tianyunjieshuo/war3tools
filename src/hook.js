@@ -63,6 +63,9 @@ function detectWar3Powershell() {
   return new Promise((resolve) => {
     const filter = PS_NAMES.map((n) => `$_.ProcessName -eq '${n}'`).join(' -or ');
     const script = [
+      // 强制 UTF-8 输出：Windows PowerShell 管道默认按系统 ANSI（GBK）输出，Node 按 UTF-8 解码，
+      // 路径里含中文（如「魔兽争霸3冰封王座(原版)」）会变成乱码，导致后续识别版本/写入/注入全部失效。
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;',
       "$ErrorActionPreference='SilentlyContinue';",
       `@(Get-Process | Where-Object { ${filter} } |`,
       "Select-Object Id,ProcessName,Path,MainWindowTitle,@{N='TC';E={$_.Threads.Count}},@{N='ST';E={$_.StartTime.ToUniversalTime().ToString('o')}}) |",

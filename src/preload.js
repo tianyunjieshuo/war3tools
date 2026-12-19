@@ -5,11 +5,18 @@ contextBridge.exposeInMainWorld('war3api', {
   getStatus: () => ipcRenderer.invoke('get-status'),
   setColor: (color) => ipcRenderer.invoke('set-color', color),
   setHeight: (height) => ipcRenderer.invoke('set-height', height),
+  setManaEnabled: (enabled) => ipcRenderer.invoke('set-mana-enabled', enabled),
+  setManaConflictAutoClose: (enabled) => ipcRenderer.invoke('set-mana-conflict-auto-close', enabled),
+  ackManaConflict: (key) => ipcRenderer.invoke('ack-mana-conflict', key),
+  setHpEnabled: (enabled) => ipcRenderer.invoke('set-hp-enabled', enabled),
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   readText: () => ipcRenderer.invoke('read-text'),
   killWar3: () => ipcRenderer.invoke('kill-war3'),
   enablePlugin: (name) => ipcRenderer.invoke('enable-plugin', name),
   removePlugin: (name) => ipcRenderer.invoke('remove-plugin', name),
+  // 插件生效体检：换路径/重装魔兽后一键修复、忽略提醒
+  repairPlugins: () => ipcRenderer.invoke('repair-plugins'),
+  ackPluginAlert: () => ipcRenderer.invoke('ack-plugin-alert'),
   // 单机AI
   getAiInfo: () => ipcRenderer.invoke('get-ai-info'),
   browseWar3Exe: () => ipcRenderer.invoke('browse-war3-exe'),
@@ -42,6 +49,8 @@ contextBridge.exposeInMainWorld('war3api', {
   factoryReset: () => ipcRenderer.invoke('factory-reset'),
   // 改键方案导入 / 导出（兼容加加助手 KeyDim 目录下的 .ini）
   importKeybindScheme: () => ipcRenderer.invoke('import-keybind-scheme'),
+  importKeybindBatch: () => ipcRenderer.invoke('import-keybind-batch'),
+  importKeybindLocal: () => ipcRenderer.invoke('import-keybind-local'),
   exportKeybindScheme: () => ipcRenderer.invoke('export-keybind-scheme'),
   // 魔兽视频作者
   getVideoAuthors: () => ipcRenderer.invoke('get-video-authors'),
@@ -91,5 +100,8 @@ contextBridge.exposeInMainWorld('war3api', {
   chooseMusic: () => ipcRenderer.invoke('choose-music'),
   saveMusicSettings: (settings) => ipcRenderer.invoke('save-music-settings', settings),
   setMusicAutoPlayed: () => ipcRenderer.invoke('set-music-auto-played'),
+  getMusicHotkey: () => ipcRenderer.invoke('get-music-hotkey'),
+  setMusicHotkey: (hk) => ipcRenderer.invoke('set-music-hotkey', hk),
+  onMusicHotkey: (cb) => ipcRenderer.on('music-hotkey', () => cb()),
   onLanguageChanged: (cb) => ipcRenderer.on('language-changed', (e, d) => cb(d)),
 });
