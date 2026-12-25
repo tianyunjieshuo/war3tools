@@ -164,8 +164,6 @@ Compare it character by character with the value published on the Release page b
 
 - Light, dark, or follow the system theme.
 
-![Changelog](screenshots/15-changelog.png)
-
 ---
 
 ## 5. Hotkeys

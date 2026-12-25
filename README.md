@@ -192,8 +192,6 @@ Compare it with the value published on the Release page before installing.
 - 外观：浅色 / 深色 / 跟随系统。
 - Light, dark, or follow the system.
 
-![更新日志](screenshots/15-changelog.png)
-
 ---
 
 ## 五、快捷键 / Hotkeys
