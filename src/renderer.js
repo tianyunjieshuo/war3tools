@@ -515,7 +515,7 @@ function renderAllyUlt(r) {
     shotState.textContent = txt;
   }
 
-  // 自动连按 6 次 F1：只有开关，触发时间由软件在进图后自动安排，不提供时间设置
+  // 自动连按 8 次 F1：只有开关，触发时间由软件在进图后自动安排，不提供时间设置
   const af1Chk = $('allyAutoF1Check');
   const af1State = $('allyAutoF1State');
   const af1On = cfg.autoF1 === true;
@@ -528,7 +528,7 @@ function renderAllyUlt(r) {
     let cls = 'ally-shot-state', txt = '未开启';
     if (cfg.enabled === false) txt = '需先开启队友大招';
     else if (!online) { cls += ' warn'; txt = T('net.offlineAllyTitle'); }
-    else if (af1On) { cls += ' on'; txt = '已开启 · 进图后自动连按'; }
+    else if (af1On) { cls += ' on'; txt = '已开启 · 进图后自动连按 8 次'; }
     af1State.className = cls;
     af1State.textContent = txt;
   }
@@ -1797,7 +1797,7 @@ function initAllyUltUI() {
       allyRefresh();
     }
   });
-  // 自动连按 6 次 F1：开启后进入地图由软件自动连按，不提供时间设置
+  // 自动连按 8 次 F1：开启后进入地图由软件自动连按，不提供时间设置
   const af1Chk = $('allyAutoF1Check');
   if (af1Chk) af1Chk.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -1808,7 +1808,7 @@ function initAllyUltUI() {
     if (allyUiBusy) return;
     const want = !(allyCurrent.config && allyCurrent.config.autoF1 === true);
     const r = await allyPatch({ autoF1: want });
-    if (r && r.ok) showToast(want ? '已开启自动连按 6 次 F1；进入地图后会自动帮你连按' : '已关闭自动连按 6 次 F1');
+    if (r && r.ok) showToast(want ? '已开启自动连按 8 次 F1；进入地图后会自动帮你连按' : '已关闭自动连按 8 次 F1');
     else allyRefresh();
   });
   // V6.0.27：按钮精简为“隐藏入口 / 显示入口”

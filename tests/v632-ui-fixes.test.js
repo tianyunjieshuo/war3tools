@@ -38,8 +38,9 @@ test('V6.0.33 小键盘键名按钮与版本更新日志保持一致', () => {
     assert.ok(html.includes(`data-copy="${key}"`), key + ' 复制按钮应存在');
   }
   const changelog = readText('src/assets/CHANGELOG.txt');
-  assert.ok(changelog.includes('V6.0.92（当前版本）'));
+  assert.ok(changelog.includes('V6.0.93（当前版本）'));
   assert.ok(!changelog.includes('V6.0.32'));
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.92');
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.93');
 });
+

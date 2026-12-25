@@ -9,12 +9,12 @@ const root = path.resolve(__dirname, '..');
 const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.35 版本号、更新日志与界面版本徽标统一', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.92');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.92'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.93');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.93'));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.92（当前版本）'));
+  assert.ok(cl.includes('V6.0.93（当前版本）'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
@@ -106,3 +106,4 @@ test('V6.0.35 最近 30 天历史标题支持动态天数翻译', () => {
   assert.ok(data.includes('最近 30 天暂无消耗记录'));
   assert.ok(data.includes('💬 输入功勋码之后，天光云影解说发来一条留言，注意查看。'));
 });
+

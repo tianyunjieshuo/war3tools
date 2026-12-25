@@ -2,12 +2,22 @@
 
 **魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
 
-每条记录先中文、后英文。当前版本 **V6.0.92**。
-Each entry is given in Chinese first, then in English. Current version **V6.0.92**.
+每条记录先中文、后英文。当前版本 **V6.0.93**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.93**.
 
 ---
 
-## V6.0.92（当前版本 / current）
+## V6.0.93（当前版本 / current）
+
+- 【调整】队友大招：进入地图后 30 秒内（含第 30 秒）连续按两次 F1，才会显示本局的大招面板；到第 31 秒本局不再显示，并给出客气提示。
+- 【优化】自动连按改为进入地图第 15 秒起连续按 8 次 F1，间隔约 300ms；只需勾选开关，不能自选时间，默认不勾选。
+- 【不变】V6.0.92 的阵营锁定修复、孙权大招显示、显蓝显血、拉视野、改键、计时器与其余界面保持原样。
+
+- **Adjusted**: the ally-ultimates panel appears only if F1 is pressed twice within 30 seconds of entering the map (the 30th second still counts); from the 31st second it stays off for the rest of the match, with a polite notice.
+- **Improved**: auto-tap now starts at second 15 after entering the map and taps F1 8 times at about 300 ms intervals; just tick the option — no time setting, off by default.
+- **Unchanged**: the V6.0.92 side-lock fix, Sun Quan's ultimate display, mana bars, camera range, hotkeys, timer and every other screen stay as they were.
+
+## V6.0.92（历史版本 / previous）
 
 - 【修复】队友大招：修复锁定阵营后被错误改判、导致敌方英雄出现在面板的问题；锁定后整局不再改判，点敌方英雄查看装备也不会改变结果。
 - 【修复】重新连接游戏时沿用本局已经锁定的阵营，不再重新识别。

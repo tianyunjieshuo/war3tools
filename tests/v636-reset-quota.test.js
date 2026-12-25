@@ -9,12 +9,12 @@ const root = path.resolve(__dirname, '..');
 const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.56 版本号、更新日志与界面版本徽标统一', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.92');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.92'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.93');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.93'));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.92（当前版本）'));
+  assert.ok(cl.includes('V6.0.93（当前版本）'));
   assert.ok(cl.includes('V6.0.41\n'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
@@ -86,3 +86,4 @@ test('V6.0.36 设备账本合并不会降低已有当天已用与已扣记录', 
   assert.equal(state.todayUsageMs, merit.DAILY_USAGE_CAP_MS);
   assert.equal(state.todayUsageCharged, 3);
 });
+

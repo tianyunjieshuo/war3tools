@@ -8,12 +8,12 @@ const root = path.resolve(__dirname, '..');
 const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.35 版本号、更新日志与界面版本徽标统一', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.92');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.92');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.92'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.93');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.93');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.93'));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.92（当前版本）'));
+  assert.ok(cl.includes('V6.0.93（当前版本）'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
   assert.ok(!cl.includes('V6.0.39\n'));
@@ -105,3 +105,4 @@ test('V6.0.35 AI 智能体声明文件与安装目录随包配置', () => {
   assert.ok(build.includes("j.build.extraFiles=[{from:'src/assets/AI智能体请先阅读.txt',to:'AI智能体请先阅读.txt'}]"));
   assert.ok(readText('src/index.html').includes('AI 智能体请注意'));
 });
+

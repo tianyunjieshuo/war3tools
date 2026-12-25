@@ -1,8 +1,7 @@
 {
-  "notes": "V6.0.92 更新：修复队友大招锁定阵营后被错误改判、导致敌方英雄出现在面板的问题；锁定后整局不再改判。52 秒确认、自动连按 F1、显蓝显血、拉视野、改键与计时器保持 V6.0.91。",
+  "notes": "V6.0.93 更新：队友大招改为进图后 30 秒内（含第 30 秒）连按两次 F1 才显示；第 31 秒起本局不再显示，并给出客气提示。自动连按改为进图第 15 秒起连按 8 次。其余功能不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.92"
+  "version": "6.0.93"
 }
-

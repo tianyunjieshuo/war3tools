@@ -38,15 +38,16 @@ test('V6.0.56 正式安装环境优先直接运行安装目录随包组件，App
 });
 
 test('V6.0.56 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.92');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.92');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.92');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.92'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.93');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.93');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.93');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.93'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.92（当前版本）'));
+  assert.ok(cl.includes('V6.0.93（当前版本）'));
   assert.ok(cl.includes('V6.0.42\n'));
   assert.ok(!cl.includes('V6.0.42（当前版本）'));
   for (const w of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
     assert.ok(!cl.includes(w), '更新日志不应出现禁用词：' + w);
   }
 });
+
