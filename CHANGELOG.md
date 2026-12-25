@@ -1,0 +1,76 @@
+# 更新记录 · Changelog
+
+**魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
+
+每条记录先中文、后英文。当前版本 **V6.0.85**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.85**.
+
+---
+
+## V6.0.85（当前版本 / current）
+
+- 【修复】部分电脑上拉视野（Alt+← / Alt+→）会把游戏弄闪退的问题：现在连续快速切换远近也不会再退出游戏。
+- 【优化】拉视野切换更稳，按一次只走一档，不会偶尔跳两档。
+- 【说明】本次只修拉视野，界面与显蓝显血、改键、计时器、队友大招、录制、音乐等功能与 V6.0.84 完全一致。
+
+- **Fixed**: on some PCs, zooming the camera (`Alt+←` / `Alt+→`) could crash the game. Rapid back-and-forth switching no longer exits Warcraft III.
+- **Improved**: camera stepping is more stable — one preset per press, with no accidental double jumps.
+- **Note**: only the camera was touched; UI and every other feature are identical to V6.0.84.
+
+## V6.0.43
+
+- 【修复】队友大招后台偶尔反复重启，导致游戏掉帧、鼠标持续转圈以及误提示“后台监控未连接”，已修复。
+- 【优化】后台功能优先从安装目录随包运行，减少安全软件拦截误报。
+
+- **Fixed**: the ally-ultimate background service could restart repeatedly, causing frame drops, a spinning cursor and a false "monitor not connected" warning.
+- **Improved**: background features now run from the install folder, reducing false positives from security software.
+
+## V6.0.42
+
+- 【移除】彻底删除“设置与恢复”功能；改键与计时器标题栏新增“一键恢复默认改键方案”，可将全部游戏目录恢复为出厂默认方案，其它设置不受影响。
+- 【优化】统一队友大招规则说明五个小标题的颜色。
+- 【精简】安全中心说明删除冗余描述。
+- 【同步】以上文案同步更新简体 / 繁体 / 英文 / 俄文翻译。
+
+- **Removed**: the old "Settings & restore" feature; a "restore default keymaps" action now sits in the Keymap & Timer title bar and resets every game folder to factory schemes without touching other settings.
+- **Improved**: the five sub-headings in the ally rules are now colour-consistent.
+- **Trimmed**: redundant wording in the security centre.
+- **Synced**: all copy updated in Simplified Chinese / Traditional Chinese / English / Russian.
+
+## V6.0.41
+
+- 【新增】软件启动后 5 秒内“队友大招”页签显示“正在连接中”并暂时不可点击，5 秒后恢复为“队友大招”并可正常点击。
+- 【优化】“启动魔兽争霸3+自动进入选择地图”会在发送快捷键前自动将魔兽争霸3窗口置顶并激活，提升进入创建游戏界面的成功率。
+- 【优化】精简队友大招页按钮栏布局，界面更简洁。
+- 【同步】以上新增与调整文案同步更新简体 / 繁体 / 英文 / 俄文翻译。
+
+- **Added**: for the first 5 seconds after launch, the "Ally Ultimates" tab shows "Connecting…" and is not clickable; it then returns to normal.
+- **Improved**: "Launch Warcraft III + open the map list" now brings the game window to the front before sending keys, improving reliability.
+- **Improved**: the ally page button bar was simplified for a cleaner layout.
+- **Synced**: all copy updated in the four UI languages.
+
+## V6.0.40
+
+- 【修复】修复挑战勋章点击后图片无法正常显示的问题：全部 20 枚挑战勋章均使用专属勋章图标，勋章墙与点击放大预览均可正常显示。
+- 【同步】勋章名称同步更新简体 / 繁体 / 英文 / 俄文四语言翻译。
+
+- **Fixed**: challenge medal images failed to show on click; all 20 medals now use their own icons in both the wall and the enlarged preview.
+- **Synced**: medal names translated into all four UI languages.
+
+## V6.0.3
+
+- 【优化】功能细节与体验改进。
+
+- **Improved**: feature details and overall experience.
+
+## V6.0.2
+
+- 【优化】界面与功能稳定性改进。
+
+- **Improved**: UI and stability.
+
+## V6.0.1
+
+- 【优化】界面与功能稳定性改进。
+
+- **Improved**: UI and stability.

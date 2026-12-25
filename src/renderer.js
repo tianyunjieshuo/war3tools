@@ -53,8 +53,7 @@ if (!api) {
     saveTabOrder: async () => ({ ok: false }),
     openQQ: async () => ({ ok: false }),
     confirmDialog: async () => ({ ok: false }),
-    resetSettings: async () => ({ ok: false }),
-    factoryReset: async () => ({ ok: false }),
+    resetKeybindSchemes: async () => ({ ok: false, error: '当前环境不支持' }),
     importKeybindScheme: async () => ({ ok: false, error: '当前环境不支持导入' }),
     importKeybindBatch: async () => ({ ok: false, error: '当前环境不支持导入' }),
     importKeybindLocal: async () => ({ ok: false, error: '当前环境不支持导入' }),
@@ -82,11 +81,15 @@ if (!api) {
     chooseRecordDir: async () => ({ ok: false, canceled: true }),
     onRecordStopped: () => {},
     onStatusUpdate: () => {},
-    getAppInfo: async () => ({ version: '6.0.2', language: 'zh-CN', minimizeToTray: true, musicMode: 'order', musicVolume: 80, musicFiles: [], builtinMusic: '' }),
+    getAppInfo: async () => ({ version: '6.0.10', language: 'zh-CN', minimizeToTray: true, musicMode: 'order', musicVolume: 80, musicFiles: [], builtinMusic: '' }),
     setLanguage: async () => ({ ok: false }),
     setMinimizeToTray: async () => ({ ok: false }),
     checkUpdate: async () => ({ ok: false, hasUpdate: false }),
     checkForceUpdate: async () => ({ ok: false, forceUpdate: false }),
+    updateCheckFull: async () => ({ ok: false, current: '0.0.0', needProxy: true }),
+    updateSaveProxy: async () => ({ ok: false }),
+    updateDownload: async () => ({ ok: false, error: '环境不支持' }),
+    onUpdateProgress: () => {},
     quitApp: async () => ({ ok: false }),
     viewChangelog: async () => ({ ok: false }),
     chooseMusic: async () => ({ ok: false, files: [] }),
@@ -96,6 +99,27 @@ if (!api) {
     setMusicHotkey: async () => ({ ok: false }),
     onMusicHotkey: () => {},
     onLanguageChanged: () => {},
+    probeNetwork: async () => ({ ok: false, online: false }),
+    getAllyUlt: async () => ({ ok: true, config: { enabled: false }, status: { connected: false, netOnline: false } }),
+    setAllyUlt: async () => ({ ok: false }),
+    allyUltCommand: async () => ({ ok: false }),
+    onAllyUltUpdate: () => {},
+    getMerit: async () => ({ ok: false }),
+    onMeritUpdate: () => {},
+    reportActivity: () => {},
+    exportMeritCredential: async () => ({ ok: false, error: '环境不支持' }),
+    importMeritCredential: async () => ({ ok: false, error: '环境不支持' }),
+    meritShopBuy: async () => ({ ok: false, error: '环境不支持' }),
+    meritEquipSkin: async () => ({ ok: false, error: '环境不支持' }),
+    meritUnequipSkin: async () => ({ ok: false, error: '环境不支持' }),
+    meritSetTheme: async () => ({ ok: false, error: '环境不支持' }),
+    meritSetAutoRedeem: async () => ({ ok: false, error: '环境不支持' }),
+    meritEquipTitle: async () => ({ ok: false, error: '环境不支持' }),
+    meritRedeemCode: async () => ({ ok: false, error: '环境不支持' }),
+    getRuntimeWarnings: async () => [],
+    onRuntimeWarning: () => {},
+    openRuntimeFolder: async () => ({ ok: false }),
+    retryRuntime: async () => ({ ok: false }),
   };
 }
 
@@ -139,7 +163,7 @@ const PRESET_COLORS = [
 let currentColor = '2F6BFF';
 let war3Running = false;
 let lastStatus = null;   // 最近一次状态，用于语言切换后重绘
-let appVersion = '6.0.2';
+let appVersion = '6.0.61';
 let currentLang = 'zh-CN';
 
 // 渲染预设颜色按钮
@@ -214,7 +238,7 @@ function renderStatus(status) {
   }
 
   // 显血状态与开关
-  const hpOn = status.hpEnabled !== false;
+  const hpOn = status.hpEnabled === true;
   const hpDot = $('hpStatus');
   if (hpDot) {
     hpDot.textContent = hpOn ? window.__t('common.enabled') : window.__t('common.disabled');
@@ -226,8 +250,8 @@ function renderStatus(status) {
     hpSw.setAttribute('aria-checked', hpOn ? 'true' : 'false');
   }
 
-  // 显蓝冲突检测按钮（默认关闭）
-  const conflictOn = status.manaConflictAutoClose === true;
+  // 显蓝冲突检测按钮（默认开启）
+  const conflictOn = status.manaConflictAutoClose !== false;
   const conflictBtn = $('manaConflictBtn');
   if (conflictBtn) {
     conflictBtn.textContent = conflictOn ? '已开启' : '已关闭';
@@ -348,9 +372,2078 @@ function showError(msg) {
 const BOOT_START = Date.now();
 function hideBootSplash() {
   const s = $('bootSplash');
-  if (!s) return;
+  if (!s || s.dataset.hiding) return;
+  s.dataset.hiding = '1';
   s.classList.add('fade-out');
-  setTimeout(() => { if (s.parentNode) s.parentNode.removeChild(s); }, 500);
+  setTimeout(() => { if (s && s.parentNode) s.parentNode.removeChild(s); }, 360);
+}
+
+// ======================= 队友大招监控 UI（内嵌于工具箱） =======================
+let allyCurrent = { config: null, status: null };
+let allyUiBound = false;
+let allyUiBusy = false;
+let allyHotkeyCapturing = false;
+
+function allySetSwitch(el, on) {
+  if (!el) return;
+  el.setAttribute('aria-checked', on ? 'true' : 'false');
+  el.classList.toggle('on', !!on);
+}
+function allyStateInfo(cfg, st) {
+  const T = window.__t;
+  // V6.0.33：未检测到真实联网时，队友大招整体不可用
+  if (!st || st.netOnline !== true) return { dot: 'warn', text: T('net.requiredAlly') };
+  if (!cfg || !cfg.enabled) return { dot: 'off', text: T('ally.disabled') };
+  if (!st.connected) return { dot: 'warn', text: T('ally.disconnected') };
+  if (st.meritBlocked) {
+    let reasonText = '今日 3 小时及已购档位已用完，功勋值不足 60，队友大招已暂停；积攒到 60 点功勋值后自动恢复';
+    if (st.meritBlockReason === 'machine_tamper' || st.meritBlockReason === 'credential_switch') reasonText = '今日队友大招与截图功能已暂停，次日 0 点自动恢复。';
+    else if (st.meritBlockReason === 'low_merit') reasonText = '当前功勋值低于5，不可直接使用3个小时，队友大招已暂停；达到 5 点功勋值后自动恢复';
+    else if (st.meritBlockReason === 'auto_redeem_off') reasonText = '今日 3 小时及已购档位已用完，且已关闭「每天自动兑换 3 小时」，队友大招暂停中且不再扣功勋值；需要继续使用请在功勋殿堂重新开启';
+    else if (st.meritBlockReason === 'daily_limit') reasonText = '今日 6 小时（每日 3 小时 + 兑换 3 小时）已全部用完，次日 0 点重置';
+    else if (st.meritBlockReason === 'sandbox') reasonText = '当前运行环境受限，队友大招与截图功能已暂停；请关闭多余工具后重新启动。';
+    return { dot: 'warn', text: reasonText };
+  }
+  const state = st.state | 0;
+  if (state === 7) {
+    if (st.paused) return { dot: 'warn', text: T('ally.pausedText') };
+    if (!st.show) return { dot: 'warn', text: T('ally.hiddenText') };
+    return { dot: 'on', text: T('common.running') };
+  }
+  const map = { 0: 'ally.noGame', 1: 'ally.denied', 2: 'ally.waitDll', 3: 'ally.unsupported', 4: 'ally.unsupported', 5: 'ally.noWindow', 6: 'ally.waitHeroes' };
+  return { dot: state === 0 ? 'off' : 'warn', text: T(map[state] || 'ally.noGame') };
+}
+function allyRenderBattery(ready, total) {
+  const body = $('allyBatteryBody');
+  const bat = $('allyBattery');
+  if (!body || !bat) return;
+  const n = (total >= 5 && total <= 10) ? total : 6;
+  const r = Math.min(n, Math.max(0, ready | 0));
+  const key = n + ':' + r;
+  if (body.dataset.renderKey !== key) {
+    body.dataset.renderKey = key;
+    let html = '';
+    for (let i = 0; i < n; i++) html += '<span class="ally-cell' + (i < r ? ' on' : '') + '"></span>';
+    body.innerHTML = html;
+  }
+  bat.classList.toggle('full', r >= n && n > 0);
+  bat.classList.toggle('partial', r > 0 && r < n);
+  bat.classList.toggle('empty', r === 0);
+  const pct = n > 0 ? Math.round(r * 100 / n) : 0;
+  const et = $('allyEnergyText');
+  if (et) et.textContent = pct + '%';
+}
+function renderAllyUlt(r) {
+  if (!r || !r.ok) return;
+  const cfg = r.config || {};
+  const st = r.status || {};
+  allyCurrent = { config: cfg, status: st };
+  const T = window.__t;
+  const online = st.netOnline === true;
+  const netChecked = st.netChecked === true;
+  const gate = $('allyNetGate');
+  if (gate) gate.setAttribute('aria-hidden', (netChecked && !online) ? 'false' : 'true');
+  document.body.classList.toggle('net-offline', netChecked && !online);
+  const allyTabBtn = document.querySelector('#tabNav .tab-btn[data-tab="allyult"]');
+  if (allyTabBtn) allyTabBtn.classList.toggle('net-locked', netChecked && !online);
+  const swEl = $('allyEnableSwitch');
+  if (swEl) swEl.setAttribute('aria-disabled', online ? 'false' : 'true');
+  allySetSwitch($('allyEnableSwitch'), cfg.enabled !== false && online);
+  const info = allyStateInfo(cfg, st);
+  const dot = $('allyConnDot');
+  if (dot) dot.className = 'ally-dot ' + info.dot;
+  const ct = $('allyConnText');
+  if (ct) ct.textContent = info.text;
+  const gt = $('allyGameText');
+  if (gt) {
+    if (!online) gt.textContent = info.text;
+    else if (!cfg.enabled) gt.textContent = '—';
+    else if (st.connected && st.state === 7) gt.textContent = T('common.running') + (st.pid ? ' · PID ' + st.pid : '');
+    else gt.textContent = info.text;
+  }
+  const heroes = (online && st.connected) ? (st.heroes | 0) : 0;
+  const ready = (online && st.connected) ? (st.ready | 0) : 0;
+  const tt = $('allyTeamText');
+  if (tt) tt.textContent = (online && cfg.enabled && heroes > 0) ? T('ally.teamCount', { n: heroes }) : '—';
+  const ut = $('allyUltText');
+  if (ut) ut.textContent = (online && cfg.enabled && heroes > 0) ? T('ally.readyCount', { ready, total: heroes }) : '—';
+  allyRenderBattery((online && cfg.enabled) ? ready : 0, heroes);
+  if (!online || !cfg.enabled || !st.connected) allyRenderBattery(0, 6);
+
+  // 游戏内面板已可调节透明/缩放/锁定/名字/位置，工具箱只保留显示/隐藏热键设置
+  const hkBtn = $('allyHotkeyBtn');
+  if (hkBtn && !allyHotkeyCapturing) hkBtn.textContent = cfg.hotkey || 'F8';
+  const hkReset = $('allyHotkeyResetBtn');
+  const dis = cfg.enabled === false || !online;
+  if (hkBtn) hkBtn.disabled = dis;
+  if (hkReset) hkReset.disabled = dis;
+
+  // V6.0.19：截图隐藏/反截图勾选项（100功勋值/小时，后端校验；余额不足自动关闭且拒绝强行开启）
+  const shotChk = $('allyScreenshotHideCheck');
+  const shotState = $('allyScreenshotHideState');
+  const shotPref = cfg.screenshotHide === true;
+  const shotHard = st.screenshotHideHardLocked === true;
+  const shotRemain = Math.max(0, Number(st.screenshotHideRemainMs) || 0);
+  const shotBalance = Number(st.screenshotHideBalance) || 0;
+  const shotCost = Number(st.screenshotHideBlockCost) || 100;
+  const shotCode = st.screenshotHideCode || 'off';
+  // V6.0.49：尊享时长卡生效期内截图隐藏不扣功勋值
+  const shotPass = st.screenshotHidePassActive === true || shotCode === 'pass';
+  const shotBadge = $('allyScreenshotHideBadge');
+  if (shotBadge) {
+    shotBadge.textContent = shotPass ? '尊享时长卡生效中 · 不扣功勋值' : '100功勋值/小时';
+    shotBadge.classList.toggle('is-pass', shotPass);
+  }
+  if (shotChk) {
+    shotChk.checked = shotPref;
+    // 保持可点击：未开启队友大招时点击会弹出提示，其余状态由点击处理和后端统一校验
+    shotChk.disabled = false;
+    shotChk.setAttribute('aria-checked', shotPref ? 'true' : 'false');
+  }
+  if (shotState) {
+    let cls = 'ally-shot-state', txt = '未开启';
+    if (!online) { cls += ' warn'; txt = T('net.offlineAllyTitle'); }
+    else if (shotPref) {
+      if (shotCode === 'insufficient_merit') { cls += ' warn'; txt = '余额不足，已关闭'; }
+      else if (shotHard) { cls += ' warn'; txt = '今日已禁用'; }
+      else if (shotPass) { cls += ' on'; txt = '已开启 · 尊享卡生效中'; }
+      else if (shotRemain > 1000) { cls += ' on'; txt = '已开启 · 剩余 ' + meritFmtMin(shotRemain); }
+      else if (shotCode === 'armed') { cls += ' on'; txt = '已开启'; }
+      else { cls += ' warn'; txt = '已开启'; }
+    } else if (shotHard && cfg.enabled !== false) { cls += ' warn'; txt = '今日已禁用'; }
+    shotState.className = cls;
+    shotState.textContent = txt;
+  }
+
+  // 自动连按 6 次 F1：开关 + 延迟秒数（50–160 整数，默认 50）
+  const af1Chk = $('allyAutoF1Check');
+  const af1Delay = $('allyAutoF1Delay');
+  const af1State = $('allyAutoF1State');
+  const af1On = cfg.autoF1 === true;
+  const af1Sec = Math.min(160, Math.max(50, parseInt(cfg.autoF1Delay, 10) || 50));
+  if (af1Chk) {
+    af1Chk.checked = af1On;
+    af1Chk.disabled = cfg.enabled === false || !online;
+    af1Chk.setAttribute('aria-checked', af1On ? 'true' : 'false');
+  }
+  if (af1Delay) {
+    if (document.activeElement !== af1Delay) af1Delay.value = String(af1Sec);
+    af1Delay.disabled = cfg.enabled === false || !online || !af1On;
+  }
+  if (af1State) {
+    let cls = 'ally-shot-state', txt = '未开启';
+    if (cfg.enabled === false) txt = '需先开启队友大招';
+    else if (!online) { cls += ' warn'; txt = T('net.offlineAllyTitle'); }
+    else if (af1On) { cls += ' on'; txt = '已开启 · 第 ' + af1Sec + ' 秒触发'; }
+    af1State.className = cls;
+    af1State.textContent = txt;
+  }
+}
+// ======================= 功勋值与成就 UI =======================
+let meritCurrent = null;
+function meritFmtHour(ms) {
+  const totalMin = Math.floor((ms || 0) / 60000);
+  if (totalMin <= 0) return '0 小时';
+  const h = Math.floor(totalMin / 60), m = totalMin % 60;
+  if (h <= 0) return m + ' 分钟';
+  return h + ' 小时' + (m ? ' ' + m + ' 分钟' : '');
+}
+function meritFmtBlock(mins) {
+  const mm = Number(mins) || 0;
+  if (mm > 0 && mm % 60 === 0) return (mm / 60) + ' 小时';
+  return mm + ' 分钟';
+}
+function meritFmtMin(ms) {
+  const m = Math.floor((ms || 0) / 60000);
+  if (m >= 60) return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  return m + ' 分';
+}
+function meritFmtSec(ms) {
+  const s = Math.max(0, Math.floor((ms || 0) / 1000));
+  return s < 60 ? (s + ' 秒') : (Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒');
+}
+function meritFmtPassRemain(ms) {
+  const totalMin = Math.ceil((Number(ms) || 0) / 60000);
+  if (totalMin <= 0) return '已到期';
+  const d = Math.floor(totalMin / 1440), h = Math.floor((totalMin % 1440) / 60), m = totalMin % 60;
+  if (d > 0) return d + ' 天 ' + h + ' 小时';
+  if (h > 0) return h + ' 小时' + (m ? ' ' + m + ' 分钟' : '');
+  return m + ' 分钟';
+}
+function meritFmtClock(ts) {
+  const d = new Date((Number(ts) || 0) + 8 * 3600 * 1000);
+  const hh = d.getUTCHours(), mm = d.getUTCMinutes();
+  return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+}
+function meritIconHtml(icon, cls) {
+  if (typeof icon === 'string' && icon.indexOf('assets/') === 0) {
+    return '<img class="' + (cls || '') + '" src="' + icon + '" alt="" draggable="false">';
+  }
+  return '<span class="' + (cls || '') + '">' + (icon || '') + '</span>';
+}
+let meritSystemThemeBound = false;
+let meritThemeMedia = null;
+function meritApplyAppearance(m) {
+  const root = document.documentElement;
+  if (!m) return;
+  root.dataset.skin = m.equippedSkin || 'classic';
+  let mode = m.themeMode || 'light';
+  root.dataset.themeMode = mode;
+  let theme = mode;
+  if (mode === 'system') {
+    theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+  }
+  root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  // 主题切换 / 跟随系统变化后，自定义文字颜色需要按新主题重新适配对比度
+  try { applyCustomColors(); } catch (e) {}
+  if (!meritSystemThemeBound && window.matchMedia) {
+    meritSystemThemeBound = true;
+    try {
+      meritThemeMedia = window.matchMedia('(prefers-color-scheme: light)');
+      const onSys = () => {
+        if (meritCurrent && (meritCurrent.themeMode || 'light') === 'system') meritApplyAppearance(meritCurrent);
+      };
+      if (meritThemeMedia.addEventListener) meritThemeMedia.addEventListener('change', onSys);
+      else if (meritThemeMedia.addListener) meritThemeMedia.addListener(onSys);
+    } catch (e) {}
+  }
+}
+function meritLogRowHtml(e, blockMin, blockCost) {
+  return '<div class="merit-usage-log-row"><span class="merit-usage-log-time">' + meritFmtClock(e.at) + '</span>' +
+    '<span>兑换 ' + meritFmtBlock(e.minutes || blockMin) + '档位</span>' +
+    '<b class="merit-usage-log-cost">-' + (e.cost || blockCost) + ' 功勋值</b>' +
+    '<span class="merit-usage-log-bal">扣后功勋值 ' + Math.floor((Number(e.balanceAfter) || 0) + 1e-6) + '</span></div>';
+}
+function meritSpendRowHtml(e) {
+  return '<div class="merit-usage-log-row"><span class="merit-usage-log-time">' + meritFmtClock(e.at) + '</span>' +
+    '<span>兑换「' + (e.itemName || '商品') + '」</span>' +
+    '<b class="merit-usage-log-cost">-' + (e.cost || 0) + ' 功勋值</b>' +
+    '<span class="merit-usage-log-bal">扣后功勋值 ' + Math.floor((Number(e.balanceAfter) || 0) + 1e-6) + '</span></div>';
+}
+let meritHistoryHidden = true;
+function renderMeritUsageDetail(m) {
+  const grid = $('meritUsageGrid');
+  const rule = $('meritUsageRule');
+  const logBox = $('meritUsageLog');
+  const histBox = $('meritUsageHistory');
+  const warnBox = $('meritUsageWarn');
+  if (!grid || !rule || !logBox) return;
+  const blockMin = m.billingBlockMin || 60;
+  const blockMs = m.billingBlockMs || blockMin * 60000;
+  const blockCost = m.billingBlockCost || 60;
+  const freeCap = m.freeUsageCapMs || 180 * 60000;
+  const paidCap = m.paidUsageCapMs || 180 * 60000;
+  const freeUsed = Math.max(0, m.todayFreeUsedMs || 0);
+  const freeRemain = Math.max(0, m.todayFreeRemainMs != null ? m.todayFreeRemainMs : freeCap - freeUsed);
+  const paidUsed = Math.max(0, m.todayPaidUsedMs || 0);
+  const paidRemain = Math.max(0, m.todayPaidRemainMs != null ? m.todayPaidRemainMs : paidCap - paidUsed);
+  const charged = Math.max(0, Number(m.todayUsageCharged) || 0);
+  const prepaidBlocks = Math.max(0, Number(m.todayPrepaidBlocks) || 0);
+  const coveredRemain = Math.max(0, Number(m.paidCoveredRemainMs) || 0);
+  const balance = Math.max(0, Number(m.balance) || 0);
+  const todayRemain = Math.max(0, Number(m.todayRemainMs != null ? m.todayRemainMs : (m.dailyUsageCapMs || 360 * 60000) - (m.todayUsageMs || 0)));
+  const autoOn = m.autoRedeemAlly !== false;
+  const passActive = !!m.passActive;
+  const passLabel = m.passName || '尊享时长卡';
+  const balanceBlocks = Math.floor((balance + 1e-6) / blockCost);
+  const balanceCanBuyMs = autoOn ? Math.min(balanceBlocks * blockMs, Math.max(0, paidRemain - coveredRemain)) : 0;
+  // 功勋值不足提醒（按需求统一使用“功勋值不足 / 可用功勋值”措辞）
+  const lowMeritFree = m.lowMeritFreeThreshold || 5;
+  const lowMeritBlocked = balance + 1e-6 < lowMeritFree;
+  if (warnBox) {
+    const warns = [];
+    if (m.netOnline === false || m.blockReason === 'offline') warns.push('⚠ 未检测到网络');
+    if (m.machineTamperLocked || m.credentialSwitchLocked) warns.push('⚠ 今日队友大招与截图功能已暂停，次日 0 点自动恢复。');
+    if (m.sandboxBlocked) warns.push('⚠ 当前运行环境受限，队友大招与截图功能已暂停；请关闭多余工具后重新启动。');
+    if (m.clockTamper) warns.push('⚠ 系统时间发生变化，今日额度保持不变。');
+    if (!passActive && lowMeritBlocked && freeRemain > 1) {
+      warns.push('⚠ 当前功勋值低于5，不可直接使用3个小时（当前可用功勋值 ' + Math.floor(balance + 1e-6) + '）：保持工具箱运行且不使用队友大招可积攒功勋值，达到 ' + lowMeritFree + ' 点后自动恢复，也可在兑换中心输入功勋码补充。');
+    } else if (!passActive && autoOn && balance + 1e-6 < blockCost) {
+      warns.push('⚠ 功勋值不足 ' + blockCost + '（当前可用功勋值 ' + Math.floor(balance + 1e-6) + '）：每日 3 小时用完后将无法自动兑换额外 3 小时，队友大招会暂停；可完成每日挑战积攒功勋值，或在兑换中心输入功勋码补充。');
+    }
+    const warnHtml = warns.length ? warns.map((w) => '<div class="merit-usage-warn-line">' + w + '</div>').join('') : '';
+    if (warnBox.dataset.sig !== warnHtml) {
+      warnBox.dataset.sig = warnHtml;
+      warnBox.innerHTML = warnHtml;
+      warnBox.style.display = warns.length ? '' : 'none';
+    }
+  }
+  const freePlayable = (lowMeritBlocked && freeRemain > 1) ? 0 : freeRemain;
+  const playableRemain = Math.min(todayRemain, freePlayable + coveredRemain + balanceCanBuyMs);
+  const balanceBuyHours = Math.round(balanceCanBuyMs / 3600000);
+  const tiles = passActive ? [
+    { k: '尊享卡剩余时间', v: meritFmtPassRemain(m.passRemainMs), s: '' },
+  ] : [
+    { k: '可用时长', v: '已用 ' + meritFmtHour(freeUsed) + ' / 3 小时', s: (lowMeritBlocked && freeRemain > 1) ? '当前功勋值低于5，不可直接使用3个小时' : ('剩余 ' + meritFmtHour(freeRemain) + '（不扣功勋值）') },
+    { k: '兑换时长', v: '已用 ' + meritFmtHour(paidUsed) + ' / 3 小时', s: '已扣 ' + charged + ' 功勋值 · 已购 ' + prepaidBlocks + ' 档（每档 ' + meritFmtBlock(blockMin) + '）' },
+    { k: '今日剩余可用', v: meritFmtHour(playableRemain), s: meritFmtHour(freePlayable) + ' + 可以用功勋值兑换' + balanceBuyHours + '个小时' },
+  ];
+  const gridSig = JSON.stringify(tiles);
+  if (grid.dataset.sig !== gridSig) {
+    grid.dataset.sig = gridSig;
+    grid.innerHTML = tiles.map((t) => '<div class="merit-usage-tile"><span class="merit-usage-k">' + t.k + '</span><b class="merit-usage-v">' + t.v + '</b>' + (t.s ? '<small class="merit-usage-s">' + t.s + '</small>' : '') + '</div>').join('');
+  }
+  grid.classList.toggle('is-pass-single', passActive);
+  const log = Array.isArray(m.todayUsageLog) ? m.todayUsageLog : [];
+  const shown = log.slice(0, 6);
+  const logHtml = shown.map((e) => meritLogRowHtml(e, blockMin, blockCost)).join('');
+  const blockLabel = meritFmtBlock(blockMin);
+  const shotRule = '「截图」为独立功能：100功勋值/小时，按 1 小时整点预付（不足 1 小时按 1 小时计），只在队友大招实际显示时消耗；尊享时长卡有效期内不扣功勋值，原有的已预付剩余时长继续保留；非尊享卡期间可用功勋值不足 100 自动关闭，已预付的剩余时长保留。开启后，队友大招面板与魔兽工具箱火速版窗口在截图、录屏、直播中均不可见。';
+  const passRule = '尊享时长卡（按连续时间计算）：天卡 = 连续 24 小时，周卡 = 连续 168 小时（7 天），月卡 = 连续 720 小时（30 天），用绑定尊享印记的功勋码兑换；兑换后立即开始倒计时（不使用也照常计时，有效期内再次兑换会从当前到期时间顺延）；有效期内使用队友大招与「截图隐藏」均不扣功勋值、不限时长，到期后自动恢复普通规则。';
+  const ruleText = passActive
+    ? '尊享卡剩余时间：' + meritFmtPassRemain(m.passRemainMs) + '。'
+    : '普通规则：每天 3 个小时，不扣功勋值；超出后按 ' + blockLabel + '一档预扣 ' + blockCost +
+      ' 功勋值（不足 ' + blockLabel + '按 ' + blockLabel + '计，只要超出就算下一档：1 小时 1 秒=2 小时扣 120 功勋值，2 小时 1 秒=3 小时扣 180 功勋值，以此类推，当天合计最多 6 小时）。' + passRule + shotRule;
+  const tzEl = document.querySelector('.merit-usage-tz');
+  if (tzEl) {
+    tzEl.textContent = passActive ? '' : '每天都会重置，未生效就重启本软件';
+    tzEl.style.display = passActive ? 'none' : '';
+  }
+  const ruleSig = ruleText;
+  if (rule.dataset.sig !== ruleSig) {
+    rule.dataset.sig = ruleSig;
+    rule.innerHTML = ruleText;
+  }
+  const logHtmlFinal = log.length
+    ? '<div class="merit-usage-log-title">今日扣费记录（今日共扣 ' + charged + ' 功勋值，' + log.length + ' 笔）</div>' + logHtml +
+      (log.length > shown.length ? '<div class="merit-usage-log-more">仅显示最近 ' + shown.length + ' 笔，完整记录见下方最近 30 天历史</div>' : '')
+    : '';
+  if (logBox.dataset.sig !== logHtmlFinal) {
+    logBox.dataset.sig = logHtmlFinal;
+    logBox.innerHTML = logHtmlFinal;
+  }
+  logBox.style.display = log.length ? '' : 'none';
+  // 最近 30 天历史记录（按北京时间日期归档，最多保留 30 天；今日记录实时显示，兑换中心消费也计入）
+  if (histBox) {
+    const todayKey = m.todayKey || '';
+    const historyDaysLimit = m.historyDays || 30;
+    const todayLogs = Array.isArray(m.todayUsageLog) ? m.todayUsageLog : [];
+    const todaySpends = Array.isArray(m.todayShopLog) ? m.todayShopLog : [];
+    const todayLive = {
+      date: todayKey,
+      isToday: true,
+      usageMs: Math.max(0, Number(m.todayUsageMs) || 0),
+      freeUsedMs: m.todayFreeUsedMs != null ? Math.max(0, Number(m.todayFreeUsedMs) || 0) : Math.min(Math.max(0, Number(m.todayUsageMs) || 0), 180 * 60000),
+      paidUsedMs: m.todayPaidUsedMs != null ? Math.max(0, Number(m.todayPaidUsedMs) || 0) : Math.max(0, (Number(m.todayUsageMs) || 0) - 180 * 60000),
+      charged: Math.max(0, Number(m.todayUsageCharged) || 0),
+      logs: todayLogs,
+      spends: todaySpends,
+    };
+    const hasTodayRecord = !!todayKey && (todayLive.usageMs > 0 || todayLive.charged > 0 || todayLogs.length > 0 || todaySpends.length > 0);
+    const days = (hasTodayRecord ? [todayLive] : []).concat(
+      (Array.isArray(m.usageHistory) ? m.usageHistory : [])
+        .filter((d) => d && d.date && d.date !== todayKey)
+        .map((d) => ({ ...d, isToday: false, logs: Array.isArray(d.logs) ? d.logs : [], spends: Array.isArray(d.spends) ? d.spends : [] }))
+    ).slice(0, historyDaysLimit);
+    const histToggleLabel = meritHistoryHidden ? window.__t('merit.historyShow') : window.__t('merit.historyHide');
+    const histHead = (title) => '<div class="merit-history-head"><div class="merit-usage-log-title">' + title + '</div>' +
+      '<button type="button" class="btn-mini merit-history-toggle" id="meritHistoryToggleBtn" aria-expanded="' + (meritHistoryHidden ? 'false' : 'true') + '">' + histToggleLabel + '</button></div>';
+    const histBodyOpen = '<div class="merit-history-body" id="meritHistoryBody"' + (meritHistoryHidden ? ' style="display:none"' : '') + '>';
+    let histHtml;
+    if (!days.length) {
+      histHtml = histHead('最近 ' + historyDaysLimit + ' 天消耗历史') +
+        histBodyOpen + '<div class="merit-usage-log-empty">最近 ' + historyDaysLimit + ' 天暂无消耗记录（每天的使用与兑换记录最多保留 30 天）</div></div>';
+    } else {
+      histHtml = histHead('最近 ' + historyDaysLimit + ' 天消耗历史（共 ' + days.length + ' 天有记录 · 最多保留 30 天）') +
+        histBodyOpen + '<div class="merit-history-list">' + days.map((d) => {
+          const logs = Array.isArray(d.logs) ? d.logs : [];
+          const spends = Array.isArray(d.spends) ? d.spends : [];
+          const spendTotal = spends.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
+          const totalCost = Math.round(((Number(d.charged) || 0) + spendTotal) * 1000) / 1000;
+          const mainParts = [];
+          if ((Number(d.usageMs) || 0) > 0 || logs.length) {
+            mainParts.push('用时 ' + meritFmtHour(d.usageMs) + '（每日 ' + meritFmtHour(d.freeUsedMs) + ' / 兑换 ' + meritFmtHour(d.paidUsedMs) + '）');
+          }
+          if (spends.length) {
+            if (spends.length === 1) mainParts.push('兑换「' + (spends[0].itemName || '商品') + '」');
+            else {
+              const names = spends.slice(0, 2).map((e) => '「' + (e.itemName || '商品') + '」').join('、');
+              mainParts.push('兑换 ' + spends.length + ' 件（' + names + (spends.length > 2 ? ' 等' : '') + '）');
+            }
+          }
+          const dateLabel = d.date + (d.isToday ? '（今天）' : '');
+          const summary = '<span class="merit-history-date">' + dateLabel + '</span>' +
+            '<span class="merit-history-main">' + mainParts.join(' · ') + '</span>' +
+            '<b class="merit-history-cost">-' + totalCost + ' 功勋值</b>';
+          const details = [
+            ...logs.map((e) => ({ type: 'usage', e })),
+            ...spends.map((e) => ({ type: 'spend', e })),
+          ].sort((a, b) => (Number(b.e.at) || 0) - (Number(a.e.at) || 0));
+          if (!details.length) return '<div class="merit-history-row">' + summary + '</div>';
+          return '<details class="merit-history-day"' + (d.isToday && spends.length ? ' open' : '') + '><summary class="merit-history-row">' + summary + '<span class="merit-history-arrow">▾</span></summary>' +
+            '<div class="merit-history-logs">' + details.map((x) => x.type === 'usage' ? meritLogRowHtml(x.e, blockMin, blockCost) : meritSpendRowHtml(x.e)).join('') + '</div></details>';
+        }).join('') + '</div></div>';
+    }
+    if (histBox.dataset.sig !== histHtml) {
+      histBox.dataset.sig = histHtml;
+      histBox.innerHTML = histHtml;
+    }
+  }
+}
+// V6.0.23：功勋数据导出/导入按钮按累计活跃年限解锁；未解锁统一显示 ********，不暴露功能与真实门槛
+function renderMeritCredentialButtons(m) {
+  const exp = $('meritExportBtn');
+  const imp = $('meritImportBtn');
+  const activeDays = Math.max(0, Number(m && m.activeDays) || 0);
+  const unlockDays = Math.max(1, Number(m && m.credentialUnlockDays) || 1095);
+  const unlocked = !!(m && (m.credentialUnlocked != null ? m.credentialUnlocked : activeDays >= unlockDays));
+  if (exp) {
+    exp.textContent = unlocked ? '📜 导出功勋数据' : '********';
+    exp.disabled = !unlocked;
+    exp.title = unlocked ? '导出 .tgym 功勋数据备份' : '';
+    exp.classList.toggle('credential-masked', !unlocked);
+    exp.setAttribute('aria-label', unlocked ? '导出功勋数据' : '********');
+  }
+  if (imp) {
+    imp.textContent = unlocked ? '📥 导入功勋数据' : '********';
+    imp.disabled = !unlocked;
+    imp.title = unlocked ? '导入 .tgym 功勋数据' : '';
+    imp.classList.toggle('credential-masked', !unlocked);
+    imp.setAttribute('aria-label', unlocked ? '导入功勋数据' : '********');
+  }
+}
+function renderMerit(m) {
+  if (!m || !m.ok) return;
+  meritCurrent = m;
+  meritApplyAppearance(m);
+  renderMeritCredentialButtons(m);
+  const lv = m.level || {};
+  const el = (id) => $(id);
+  if (el('meritLevel')) el('meritLevel').textContent = 'Lv.' + (lv.level || 1) + ' ' + (lv.title || '');
+  const eqTitle = (Array.isArray(m.titles) ? m.titles : []).find((t) => t.equipped) || null;
+  if (el('meritTitleBadge')) {
+    if (eqTitle) { el('meritTitleBadge').style.display = ''; el('meritTitleBadge').textContent = eqTitle.icon + ' ' + eqTitle.name; }
+    else { el('meritTitleBadge').style.display = 'none'; el('meritTitleBadge').textContent = ''; }
+  }
+  if (el('meritBonus')) {
+    const bd = m.bonusBreakdown || {};
+    const maxBonus = bd.maxBonus || m.maxBonusPercent || 300;
+    el('meritBonus').textContent = '功勋加成 +' + (m.bonusPercent || 0) + '%' +
+      (m.bonusPercent >= maxBonus ? '（已封顶）' : '');
+    el('meritBonus').title = (bd.achievementOverridesLevel
+      ? '年限成就加成 +' + (bd.achievementBonus || 0) + '%（覆盖等级加成 +' + (bd.levelBonus || 0) + '%，不叠加）'
+      : '等级加成 +' + (bd.levelBonus || 0) + '%' + (bd.achievementBonus ? ' · 年限成就加成 +' + bd.achievementBonus + '%' : ' · 暂未解锁年限成就')) +
+      ' · 最高封顶 +' + maxBonus + '%';
+  }
+  if (el('meritLevelNext')) {
+    if (lv.nextAt != null) el('meritLevelNext').textContent = '等级进度 ' + Math.floor((lv.points || 0) + 1e-6) + ' / ' + lv.nextAt + ' 功勋（下一等级 ' + lv.nextTitle + ' +' + lv.nextBonus + '%）';
+    else el('meritLevelNext').textContent = '已达到最高等级「' + (lv.title || '') + '」';
+  }
+  if (el('meritLevelBar')) el('meritLevelBar').style.width = ((lv.progress || 0) * 100).toFixed(1) + '%';
+  if (el('meritActiveDays')) el('meritActiveDays').textContent = '累计活跃 ' + (m.activeDays || 0) + ' 天 · 连续 ' + (m.streakDays || 0) + ' 天';
+  if (el('meritBalance')) el('meritBalance').textContent = String(Math.floor((m.balance || 0) + 1e-6));
+  if (el('meritTodayEarned')) el('meritTodayEarned').textContent = Math.floor((m.todayEarned || 0) + 1e-6) + ' / ' + (m.dailyEarnCap || 180);
+  if (el('meritTodayUsage')) {
+    if (m.passActive) {
+      el('meritTodayUsage').textContent = '剩余 ' + meritFmtPassRemain(m.passRemainMs);
+      el('meritTodayUsage').title = '尊享卡剩余时间：' + meritFmtPassRemain(m.passRemainMs);
+    } else {
+      el('meritTodayUsage').textContent = meritFmtHour(m.todayUsageMs) + ' / ' + meritFmtHour(m.dailyUsageCapMs);
+      const freeUsed = m.todayFreeUsedMs != null ? m.todayFreeUsedMs : Math.min(m.todayUsageMs || 0, 180 * 60000);
+      const paidUsed = m.todayPaidUsedMs != null ? m.todayPaidUsedMs : Math.max(0, (m.todayUsageMs || 0) - 180 * 60000);
+      el('meritTodayUsage').title = '每天 3 小时（每天都会重置，未生效就重启本软件，不累计）\n今日已用：' + meritFmtHour(freeUsed) +
+        ' / 3 小时\n今日功勋兑换已用：' + meritFmtHour(paidUsed) + ' / 3 小时\n今日已扣功勋：' + Math.floor((m.todayUsageCharged || 0) + 1e-6) +
+        '（按 1 小时一档，不足 1 小时按 1 小时计，只要超出就算下一档）\n全天合计上限：6 小时';
+    }
+  }
+  renderMeritUsageDetail(m);
+  // 每天 3 小时 + 每日时长用完后按 1 小时一档自动兑换额外 3 小时
+  // V6.0.50：尊享时长卡生效时自动关闭每天自动兑换 3 小时，并禁用开关，避免再出现无意义的 3+3 小时说明
+  const passActive = !!m.passActive;
+  const autoOnRaw = m.autoRedeemAlly !== false;
+  const autoOn = passActive ? false : autoOnRaw;
+  const freeCapMs = m.freeUsageCapMs != null ? m.freeUsageCapMs : 180 * 60000;
+  const paidCapMs = m.paidUsageCapMs != null ? m.paidUsageCapMs : 180 * 60000;
+  const freeUsedMs = m.todayFreeUsedMs != null ? m.todayFreeUsedMs : Math.min(m.todayUsageMs || 0, freeCapMs);
+  const paidUsedMs = m.todayPaidUsedMs != null ? m.todayPaidUsedMs : Math.max(0, (m.todayUsageMs || 0) - freeCapMs);
+  const blockCost = m.billingBlockCost || 60;
+  const autoToggle = el('meritAutoRedeemToggle');
+  if (autoToggle) {
+    autoToggle.disabled = passActive;
+    autoToggle.setAttribute('aria-checked', autoOn ? 'true' : 'false');
+    autoToggle.classList.toggle('on', autoOn);
+    autoToggle.title = passActive
+      ? '尊享时长卡生效中，每天自动兑换 3 小时已自动关闭'
+      : (autoOn ? '点击关闭额外 3 小时自动兑换' : '点击开启额外 3 小时自动兑换');
+  }
+  if (el('meritAutoRedeemLabel')) el('meritAutoRedeemLabel').textContent = passActive ? '已自动关闭' : (autoOn ? '已开启' : '已关闭');
+  if (el('meritAutoRedeemDesc')) {
+    el('meritAutoRedeemDesc').textContent = passActive
+      ? '尊享时长卡生效中，每天自动兑换 3 小时已自动关闭，到期后可自行重新开启。'
+      : (autoOn
+        ? '每日 3 小时用完后，开启本开关会按每 1 小时 ' + blockCost + ' 功勋值预扣兑换额外最多 3 小时（不足 1 小时按 1 小时计，只要超出就算下一档：1 小时 1 秒扣 120、2 小时 1 秒扣 180）；今日已用 ' + meritFmtHour(freeUsedMs) + '，兑换已用 ' + meritFmtHour(paidUsedMs) + '。不需要可关闭，关闭后不再扣功勋值。'
+        : '已关闭：每天仍可直接使用 3 小时；每日时长和已预扣档位用完后不会扣除功勋值，队友大招将暂停。需要继续使用时点击右侧开关重新开启，按每 1 小时 ' + blockCost + ' 功勋值兑换额外最多 3 小时（全天合计最多 6 小时）。');
+  }
+  const autoBox = el('meritAutoRedeemBox');
+  if (autoBox) {
+    autoBox.classList.toggle('is-off', !autoOn);
+    autoBox.classList.toggle('is-pass', passActive);
+  }
+  const tasks = Array.isArray(m.tasks) ? m.tasks : [];
+  const tasksDone = tasks.filter((t) => t.done).length;
+  if (el('meritTaskProgress')) el('meritTaskProgress').textContent = tasksDone + ' / ' + tasks.length + ' · ' + (m.perfectDays || 0) + ' 天';
+  if (el('meritTaskSummary')) el('meritTaskSummary').textContent = '今日已完成 ' + tasksDone + ' / ' + tasks.length + (tasksDone >= tasks.length && tasks.length ? ' · 今日大满贯' : '');
+  const pct = m.passActive ? 100 : (m.dailyUsageCapMs > 0 ? Math.min(100, (m.todayUsageMs || 0) * 100 / m.dailyUsageCapMs) : 0);
+  const bar = el('meritUsageBar');
+  if (bar) bar.style.width = pct.toFixed(1) + '%';
+  const prog = bar ? bar.parentElement : null;
+  if (prog) prog.classList.toggle('full', pct >= 99.9);
+  const st = el('meritStatusText');
+  if (st) {
+    const hardWarn = !!(m.machineTamperLocked || m.credentialSwitchLocked || m.sandboxBlocked ||
+      m.netOffline === true || m.netOnline === false || m.blockReason === 'offline' ||
+      m.blockReason === 'machine_tamper' || m.blockReason === 'credential_switch' || m.blockReason === 'sandbox');
+    const blockWarn = !!m.blockReason && ['low_merit', 'auto_redeem_off', 'daily_limit', 'no_merit'].indexOf(m.blockReason) >= 0;
+    const showWarn = hardWarn || blockWarn;
+    st.style.display = showWarn ? '' : 'none';
+    st.classList.toggle('warn', showWarn);
+    if (!showWarn) {
+      st.textContent = ''; // 正常状态不展示长规则文字，界面更紧凑；仅异常/受限时提示
+    } else if (m.blockReason === 'offline' || m.netOffline || m.netOnline === false) {
+      st.textContent = '未检测到网络';
+    } else if (m.blockReason === 'machine_tamper' || m.machineTamperLocked || m.blockReason === 'credential_switch' || m.credentialSwitchLocked) {
+      st.textContent = '今日队友大招与截图功能已暂停，次日 0 点自动恢复；今日 6 小时上限保持不变。';
+    } else if (m.blockReason === 'sandbox' || m.sandboxBlocked) {
+      st.textContent = '当前运行环境受限，队友大招与截图功能已暂停；请关闭多余工具并只保留一份工具箱后重试。';
+    } else if (m.blockReason === 'low_merit') {
+      st.textContent = '当前功勋值低于5，不可直接使用3个小时：队友大招已暂停。保持工具箱运行且不使用队友大招可积攒功勋值（当前加成 +' + m.bonusPercent + '%），达到 ' + (m.lowMeritFreeThreshold || 5) + ' 点后自动恢复，也可在兑换中心输入功勋码补充。';
+    } else if (m.blockReason === 'auto_redeem_off') {
+      st.textContent = '今日 3 小时及已预扣档位已用完，且已关闭「每天自动兑换 3 小时」：队友大招已暂停，不会扣除任何功勋值；运行工具箱仍可正常积攒功勋值。想继续使用时，点击上方开关重新开启「自动兑换」即可。';
+    } else if (m.blockReason === 'daily_limit') {
+      st.textContent = '今日 6 小时上限（每日 3 小时 + 功勋兑换 3 小时）已全部用完，队友大招当天不可再使用；次日 0 点自动重置，期间运行工具箱仍可积攒功勋值。';
+    } else if (m.blockReason === 'no_merit') {
+      st.textContent = '今日 3 小时及已预扣档位已用完，且功勋值不足 ' + blockCost + '（无法兑换下一档 1 小时）：队友大招已暂停。保持工具箱运行且不使用队友大招可积攒功勋值（当前加成 +' + m.bonusPercent + '%），积攒到 ' + blockCost + ' 点后自动恢复，也可在兑换中心输入功勋码补充。';
+    }
+  }
+  // 每日挑战列表
+  const list = el('meritTaskList');
+  if (list) {
+    const sig = tasks.map((t) => t.id + ':' + (t.done ? 1 : 0) + ':' + Math.floor((t.progressMs || 0) / 1000)).join(',');
+    if (list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      list.innerHTML = tasks.map((t) => {
+        const p = Math.max(0, Math.min(1, t.progress || 0));
+        const status = t.done ? '已完成' : ('进度 ' + meritFmtSec(t.progressMs) + ' / ' + Math.round(t.targetMs / 1000) + ' 秒');
+        return '<div class="merit-task' + (t.done ? ' done' : '') + '">' +
+          '<span class="merit-task-icon">' + t.icon + '</span>' +
+          '<div class="merit-task-body">' +
+          '<div class="merit-task-top"><b>' + t.name + '</b><span class="merit-task-reward">+' + t.reward + ' 功勋</span></div>' +
+          '<div class="merit-task-desc">' + t.desc + '</div>' +
+          '<div class="merit-task-bar"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
+          '<div class="merit-task-meta"><span>' + status + '</span><span>' + (t.done ? '✓ 已完成' : '') + '</span></div>' +
+          '</div></div>';
+      }).join('');
+    }
+  }
+  // 年限成就勋章
+  const ach = Array.isArray(m.achievements) ? m.achievements : [];
+  const unlocked = ach.filter((a) => a.unlocked).length;
+  const sum = el('meritAchSummary');
+  if (sum) sum.textContent = '已获得 ' + unlocked + ' / ' + ach.length + ' 枚';
+  const grid = el('meritMedalGrid');
+  if (grid) {
+    const sig = ach.map((a) => a.id + ':' + (a.unlocked ? 1 : 0) + ':' + (a.activeDays || 0) + ':' + Math.floor((a.progress || 0) * 100)).join(',');
+    if (grid.dataset.sig !== sig) {
+      grid.dataset.sig = sig;
+      grid.innerHTML = ach.map((a) => {
+        const p = Math.max(0, Math.min(1, a.progress || 0));
+        return '<div class="merit-medal' + (a.unlocked ? ' on' : '') + '" data-medal-kind="ach" data-medal-id="' + a.id + '" tabindex="0" role="button" aria-label="' + a.name + '，' + a.period + '，点击预览获得样式" title="' + a.desc + '">' +
+          '<div class="merit-medal-art"><img src="' + a.image + '" alt="" draggable="false"><span class="merit-medal-tier">' + a.tier + '</span></div>' +
+          '<div class="merit-medal-name">' + a.name + '</div>' +
+          '<div class="merit-medal-years">' + a.period + ' · 功勋加成 +' + a.cumulativeBonus + '%</div>' +
+          '<div class="merit-medal-desc">' + a.desc + '</div>' +
+          '<div class="merit-medal-bar"><i style="width:' + (p * 100).toFixed(1) + '%"></i></div>' +
+          '<div class="merit-medal-progress">' + (a.unlocked ? '★ 已达成' : ('活跃 ' + (a.activeDays || 0) + ' / ' + a.days + ' 天 · 还差 ' + a.remainDays + ' 天')) + '</div>' +
+          '</div>';
+      }).join('');
+    }
+  }
+  // 挑战勋章墙
+  const wall = el('meritTaskMedalWall');
+  if (wall) {
+    const tm = (Array.isArray(m.medals) ? m.medals : []).filter((x) => x.kind === 'task');
+    const sig = tm.map((x) => x.id + ':' + (x.unlocked ? 1 : 0)).join(',');
+    if (wall.dataset.sig !== sig) {
+      wall.dataset.sig = sig;
+      wall.innerHTML = tm.map((x) => '<div class="merit-tmedal' + (x.unlocked ? ' on' : '') + '" data-medal-kind="task" data-medal-id="' + x.id + '" tabindex="0" role="button" title="' + x.desc + '">' +
+        meritIconHtml(x.icon, 'merit-tmedal-icon') +
+        '<span class="merit-tmedal-body"><b>' + x.name + '</b><small>' + x.tier + ' · ' + x.desc + '</small></span></div>').join('');
+    }
+  }
+  // 荣耀奖牌（兑换中心获得）
+  const shopWall = el('meritShopMedalWall');
+  if (shopWall) {
+    const sm = Array.isArray(m.shopMedals) ? m.shopMedals : [];
+    const sig = sm.map((x) => x.id + ':' + (x.owned ? 1 : 0)).join(',');
+    if (shopWall.dataset.sig !== sig) {
+      shopWall.dataset.sig = sig;
+      shopWall.innerHTML = sm.map((x) => '<div class="merit-shopmedal' + (x.owned ? ' on' : '') + '" data-medal-kind="shop" data-medal-id="' + x.id + '" tabindex="0" role="button" title="' + x.desc + '">' +
+        '<div class="merit-shopmedal-art"><img src="' + x.image + '" alt="" draggable="false"></div>' +
+        '<div class="merit-shopmedal-name">' + x.name + '</div>' +
+        '<div class="merit-shopmedal-meta">' + x.tier + ' · ' + (x.owned ? '★ 已拥有' : x.price + ' 功勋') + '</div></div>').join('');
+    }
+  }
+  // 规则说明（V6.0.50：尊享卡生效时精简队友大招规则，不再堆叠 3 小时 + 3 小时说明）
+  const ruleBox = el('meritAchList');
+  const passRuleBrief = '尊享时长卡（按连续时间计算）：天卡 = 连续 24 小时，周卡 = 连续 168 小时（7 天），月卡 = 连续 720 小时（30 天），用绑定尊享印记的功勋码兑换；兑换后立即开始倒计时（不使用也照常计时，有效期内再次兑换从当前到期时间顺延）；有效期内使用队友大招与「截图隐藏」均不扣功勋值、不限时长，到期后自动恢复普通规则。';
+  const allyTimeRuleDesc = passActive
+    ? passRuleBrief
+    : '每天 3 个小时，不扣功勋值（每天都会重置，未生效就重启本软件，不累计、不预支）；超出后开启「每天自动兑换 3 小时」按 1 小时一档预扣 60 功勋值兑换额外最多 3 小时（不足 1 小时按 1 小时计，只要超出就算下一档：1 小时 1 秒=2 小时扣 120 功勋值，2 小时 1 秒=3 小时扣 180 功勋值），全天合计上限 6 小时（360 分钟），用完当天不可再用。当前功勋值低于 5 时不可直接使用3个小时（达到 5 点自动恢复）；关闭自动兑换后不再自动兑换新档位，已预扣的剩余时长仍可用完；功勋值不足 60 时无法开始下一档，积攒到 60 点后自动恢复；队友大招显示期间不再同时获得运行功勋。每天最多获得 180 功勋值（每日任务奖励也计入，次日 0 点重置）；每天的使用与消耗记录最多保留最近 30 天。' + passRuleBrief;
+  const ruleSig = passActive ? 'pass' : 'normal';
+  if (ruleBox && ruleBox.dataset.ruleSig !== ruleSig) {
+    ruleBox.dataset.ruleSig = ruleSig;
+    ruleBox.innerHTML =
+      '<div class="merit-ach on"><div class="merit-ach-body"><span class="merit-ach-name">功勋获取</span><span class="merit-ach-desc">运行工具箱且未使用队友大招时每分钟 +1 功勋值（乘以当前功勋加成）；完成每日挑战额外获得功勋；每日最多获得 180 功勋值。</span></div></div>' +
+      '<div class="merit-ach' + (passActive ? ' on' : '') + '"><div class="merit-ach-body"><span class="merit-ach-name">队友大招时长</span><span class="merit-ach-desc">' + allyTimeRuleDesc + '</span></div></div>' +
+      '<div class="merit-ach on"><div class="merit-ach-body"><span class="merit-ach-name">年限成就（累计活跃天数）</span><span class="merit-ach-desc">1 个月 = 30 天、6 个月 = 180 天、1 年 = 365 天：初次显威（1 个月）+50%、持之以恒（6 个月）+70%、干就完了（1 年）+90%、越来越好（5 年）+160%、运筹帷幄（6 年）+200%、知行合一（8 年）+300%。解锁年限成就后，功勋加成取「已解锁最高年限成就加成」与「等级加成」中的最高值，年限成就覆盖等级加成、绝不叠加（例如等级 +4% 与初次显威 +50% 只生效 +50%），最高 +300%。</span></div></div>' +
+      '<div class="merit-ach"><div class="merit-ach-body"><span class="merit-ach-name">兑换中心与功勋码</span><span class="merit-ach-desc">功勋值可兑换 10 款外观（普通/史诗/传说/至尊）、专属称号与荣耀奖牌；投稿搞笑镜头、高光时刻、神级操作、其他精彩，采纳后统一发放 300 功勋值功勋码，兑换后直接到账。每张功勋码只绑定一台电脑的尊享印记并只能兑换一次；兑换页可直接展示尊享印记二维码，扫码即可获得正确印记；也可兑换尊享时长卡（天卡 1 天 / 周卡 7 天 / 月卡 30 天），兑换后立即计时。</span><span class="merit-ach-secret-actions" id="meritSecretActions"></span></div></div>' +
+      '<div class="merit-ach on"><div class="merit-ach-body"><span class="merit-ach-name">等级与功勋加成</span><span class="merit-ach-desc">等级 Lv.2～Lv.10 额外 +2%～+20%，但解锁年限成就后以年限成就加成为准（不叠加），最高封顶 +300%。</span></div></div>';
+    // V6.0.41：队友大招页按钮栏不再显示两个隐藏按钮，运行时移入规则说明卡片底部
+    const secretSlot = el('meritSecretActions');
+    if (secretSlot) {
+      const expBtn = el('meritExportBtn');
+      const impBtn = el('meritImportBtn');
+      if (expBtn) secretSlot.appendChild(expBtn);
+      if (impBtn) secretSlot.appendChild(impBtn);
+    }
+  }
+  // 兑换中心（即使弹窗未打开也同步数据，打开即最新）
+  renderMeritShop(m);
+}
+
+// ---------- 兑换中心弹窗 ----------
+let meritQrRenderedId = '';
+function renderMeritQr(mid) {
+  const canvas = $('meritQrCanvas');
+  if (!canvas) return;
+  const id = String(mid || '').trim();
+  if (!id || id === '—') {
+    meritQrRenderedId = '';
+    try { const ctx = canvas.getContext('2d'); if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height); } catch (e) {}
+    return;
+  }
+  if (id === meritQrRenderedId) return;
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(id, 'Byte');
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4;
+    const total = count + quiet * 2;
+    const scale = Math.max(2, Math.floor(148 / total));
+    const size = total * scale;
+    canvas.width = size;
+    canvas.height = size;
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+      }
+    }
+    meritQrRenderedId = id;
+  } catch (e) {
+    meritQrRenderedId = '';
+  }
+}
+function renderMeritShop(m) {
+  if (!m || !m.ok) return;
+  const el = (id) => $(id);
+  const balance = Math.floor((m.balance || 0) + 1e-6);
+  if (el('shopBalance')) el('shopBalance').textContent = String(balance);
+  if (el('meritRedeemedCount')) el('meritRedeemedCount').textContent = String(m.redeemedCount || 0);
+  if (el('meritMachineId')) el('meritMachineId').textContent = m.machineId || '—';
+  renderMeritQr(m.machineId);
+  // V6.0.48：尊享时长卡状态（每次刷新都更新时间，打开弹窗即最新）
+  {
+    const passBox = el('meritPassBox');
+    const passState = el('meritPassState');
+    if (passBox) passBox.classList.toggle('is-active', !!m.passActive);
+    if (passState) {
+      passState.textContent = m.passActive
+        ? ((m.passName || '尊享时长卡') + '生效中 · 剩余 ' + meritFmtPassRemain(m.passRemainMs))
+        : (m.passExpiresAt > 0 ? '已到期（' + (m.passName || '尊享时长卡') + '）' : '未开通');
+      passState.title = m.passActive ? ('到期时间：' + meritFmtClock(m.passExpiresAt)) : '用绑定尊享印记的功勋码兑换天卡 / 周卡 / 月卡';
+    }
+  }
+  // 兑换中心内容未变化时不重建 DOM：避免每 2 秒刷新时打断点击（按下的瞬间按钮被替换会丢 click）
+  // V6.0.23：签名不再包含精确余额，只记录“是否买得起”的布尔值，避免运行中功勋自然增长导致卡片被反复重建
+  const skins = Array.isArray(m.skins) ? m.skins : [];
+  const titles = Array.isArray(m.titles) ? m.titles : [];
+  const shopMedals = Array.isArray(m.shopMedals) ? m.shopMedals : [];
+  const shopSig = JSON.stringify([
+    m.redeemedCount || 0, m.themeMode || '', m.themeModes || [],
+    skins.map((s) => [s.id, !!s.owned, !!s.equipped, !!s.free, !s.owned && !s.free && balance >= s.price]),
+    titles.map((t) => [t.id, !!t.owned, !!t.equipped, !t.owned && balance >= t.price]),
+    shopMedals.map((x) => [x.id, !!x.owned, !x.owned && balance >= x.price]),
+    m.sponsors || [], m.contributions || []
+  ]);
+  if (shopSig === meritShopRenderedSig) return;
+  meritShopRenderedSig = shopSig;
+  const themeBox = el('shopThemeModes');
+  if (themeBox) {
+    const modes = Array.isArray(m.themeModes) ? m.themeModes : [];
+    themeBox.innerHTML = modes.map((x) => '<button type="button" class="theme-mode-btn' + (m.themeMode === x.id ? ' active' : '') + '" data-theme-mode="' + x.id + '">' + x.icon + ' ' + x.name + '</button>').join('');
+  }
+  const skinGrid = el('shopSkinGrid');
+  if (skinGrid) {
+    skinGrid.innerHTML = skins.map((sk) => {
+      const c = sk.colors || ['#1c0d07', '#b8340a', '#ff9d4d'];
+      const canBuy = !sk.owned && !sk.free && (m.balance || 0) >= sk.price;
+      let action = '';
+      if (sk.equipped) action = (!sk.free && sk.id !== 'classic')
+        ? '<button type="button" class="btn-mini shop-buy-btn shop-unequip-btn" data-shop-act="unequip-skin" data-id="' + sk.id + '">卸下</button>'
+        : '<span class="skin-owned">✓ 使用中</span>';
+      else if (sk.owned) action = '<button type="button" class="btn-mini shop-buy-btn" data-shop-act="equip-skin" data-id="' + sk.id + '">使用</button>';
+      else action = '<button type="button" class="btn-mini shop-buy-btn' + (canBuy ? '' : ' poor') + '" data-shop-act="buy" data-id="' + sk.id + '"' + (canBuy ? '' : ' disabled') + '>兑换</button>';
+      return '<div class="skin-card skin-theme-' + sk.id + (sk.equipped ? ' equipped' : '') + (sk.owned ? ' owned' : '') + ' tier-' + sk.tier + '">' +
+        '<div class="skin-preview" style="--s1:' + c[0] + ';--s2:' + c[1] + ';--s3:' + c[2] + ';--sa:' + (sk.accent || c[2]) + '">' +
+          '<div class="skin-pv-aurora"></div><div class="skin-pv-rays"></div><div class="skin-pv-mountains"></div><div class="skin-pv-grid"></div>' +
+          '<div class="skin-series">' + (sk.series || sk.tierName) + '</div>' +
+          '<div class="skin-pv-emblem"><span class="skin-glyph">' + (sk.glyph || '') + '</span><span class="skin-emoji">' + (sk.emblem || '') + '</span></div>' +
+          '<div class="skin-pv-ui"><div class="skin-pv-bar"></div><div class="skin-pv-card"><span class="skin-pv-dot"></span><span class="skin-pv-lines"><i></i><i></i><i></i></span></div><div class="skin-pv-btn"></div></div>' +
+          '<div class="skin-pv-shine"></div>' +
+          (sk.equipped ? '<div class="skin-equipped-flag">使用中</div>' : '') +
+        '</div>' +
+        '<div class="skin-info">' +
+          '<div class="skin-top"><b>' + sk.name + '</b><span class="skin-tier tier-' + sk.tier + '">' + sk.tierName + '</span></div>' +
+          '<div class="skin-desc">' + sk.desc + '</div>' +
+          '<div class="skin-bottom"><span class="skin-price">' + (sk.free ? '默认' : sk.price + ' 功勋') + '</span>' + action + '</div>' +
+        '</div></div>';
+    }).join('');
+  }
+  const titleGrid = el('shopTitleGrid');
+  if (titleGrid) {
+    titleGrid.innerHTML = titles.map((t) => {
+      const canBuy = !t.owned && (m.balance || 0) >= t.price;
+      const action = t.equipped
+        ? '<button type="button" class="btn-mini" data-shop-act="equip-title" data-id="">已佩戴</button>'
+        : t.owned
+          ? '<button type="button" class="btn-mini" data-shop-act="equip-title" data-id="' + t.id + '">佩戴</button>'
+          : '<button type="button" class="btn-mini shop-buy-btn' + (canBuy ? '' : ' poor') + '" data-shop-act="buy" data-id="' + t.id + '"' + (canBuy ? '' : ' disabled') + '>' + t.price + ' 功勋兑换</button>';
+      return '<div class="title-item' + (t.owned ? ' owned' : '') + (t.equipped ? ' equipped' : '') + '">' +
+        '<span class="title-item-icon">' + t.icon + '</span>' +
+        '<div class="title-item-body"><b>' + t.name + '</b><small>' + t.tier + ' · ' + t.icon + ' 专属称号</small></div>' + action + '</div>';
+    }).join('');
+  }
+  const medalGrid = el('shopMedalGrid');
+  if (medalGrid) {
+    medalGrid.innerHTML = shopMedals.map((x) => {
+      const canBuy = !x.owned && (m.balance || 0) >= x.price;
+      const action = x.owned
+        ? '<span class="skin-owned">✓ 已拥有</span>'
+        : '<button type="button" class="btn-mini shop-buy-btn' + (canBuy ? '' : ' poor') + '" data-shop-act="buy" data-id="' + x.id + '"' + (canBuy ? '' : ' disabled') + '>' + x.price + ' 功勋兑换</button>';
+      return '<div class="shop-medal-card' + (x.owned ? ' owned' : '') + '">' +
+        '<div class="shop-medal-img"><img src="' + x.image + '" alt="" draggable="false"></div>' +
+        '<div class="shop-medal-name">' + x.name + '</div>' +
+        '<div class="shop-medal-tier">' + x.tier + '</div>' +
+        '<div class="shop-medal-desc">' + x.desc + '</div>' + action + '</div>';
+    }).join('');
+  }
+  const sponsor = el('shopSponsorTiers');
+  if (sponsor) {
+    const tiers = Array.isArray(m.sponsors) ? m.sponsors : [];
+    sponsor.innerHTML = tiers.map((t) => {
+      const amount = Number(t.amount) || 0;
+      return '<div class="sponsor-card' + (amount === 666666 ? ' sponsor-666666' : '') + '">' +
+        '<div class="sponsor-icon">' + t.icon + '</div>' +
+        '<div class="sponsor-name">' + t.name + '</div>' +
+        '<div class="sponsor-amount">' + amount.toLocaleString('en-US') + ' <small>功勋值</small></div>' +
+        '<button type="button" class="btn-mini sponsor-buy-btn" data-sponsor-amount="' + amount + '">💬 联系微信赞助</button>' +
+        '</div>';
+    }).join('');
+    sponsor.querySelectorAll('[data-sponsor-amount]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        handleSponsorBuy(btn.getAttribute('data-sponsor-amount') || '');
+      });
+    });
+  }
+  const contrib = el('shopContributionList');
+  if (contrib) {
+    const list = Array.isArray(m.contributions) ? m.contributions : [];
+    if (!list.length) contrib.innerHTML = '';
+    else {
+      const unified = list[0].amount || 300;
+      contrib.innerHTML = '<div class="contrib-merged">' +
+        '<div class="contrib-merged-reward"><b>采纳即得</b><span>+' + unified + ' 功勋值</span></div>' +
+        '<div class="contrib-merged-cats">' + list.map((c) => '<span class="contrib-cat"><i>' + c.icon + '</i>' + c.name + '</span>').join('') + '</div>' +
+        '</div>';
+    }
+  }
+}
+function switchMeritShopTab(tab) {
+  document.querySelectorAll('.merit-shop-tabs .shop-tab').forEach((b) => b.classList.toggle('active', b.dataset.shoptab === tab));
+  const map = { skins: 'shopPanelSkins', items: 'shopPanelItems', codes: 'shopPanelCodes' };
+  Object.keys(map).forEach((k) => { const p = $(map[k]); if (p) p.classList.toggle('active', k === tab); });
+}
+function openMeritShop(tab) {
+  hideMedalShowcase(true);
+  const modal = $('meritShopModal');
+  if (!modal) return;
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  switchMeritShopTab(tab || 'skins');
+  if (meritCurrent) renderMeritShop(meritCurrent);
+}
+function closeMeritShop() {
+  const modal = $('meritShopModal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+let meritShopBound = false;
+let meritShopRenderedSig = '';
+function openWechatBuyModal(amount) {
+  const modal = $('wechatBuyModal');
+  if (!modal) return;
+  const tier = (meritCurrent && Array.isArray(meritCurrent.sponsors) ? meritCurrent.sponsors : [])
+    .find((t) => Number(t.amount) === Number(amount));
+  if ($('wechatBuyAmount')) {
+    $('wechatBuyAmount').textContent = tier
+      ? '赞助 ' + tier.amount.toLocaleString('en-US') + ' 功勋值（添加后备注「' + tier.amount + '」）'
+      : '赞助可以获得功勋值';
+  }
+  const tip = modal.querySelector('.wechat-buy-tip');
+  if (tip) {
+    tip.textContent = tier
+      ? '添加后备注「' + tier.amount + '」，赞助后我会签发对应功勋码，回到「兑换功勋与时长卡」输入即可到账。'
+      : '添加后备注「赞助」，赞助后我会签发对应功勋码，回到「兑换功勋与时长卡」输入即可到账。';
+  }
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  // 点击“联系微信赞助”后，页面上的微信号变为醒目颜色
+  const sid = $('shopWechatId');
+  if (sid) sid.classList.add('is-hot');
+  const bid = $('wechatBuyId');
+  if (bid) bid.classList.add('is-hot');
+}
+function closeWechatBuyModal() {
+  const modal = $('wechatBuyModal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+function handleSponsorBuy(amt) {
+  // 先打开二维码弹窗并高亮微信号，剪贴板复制放到后台执行，避免复制失败/无响应导致弹窗打不开
+  openWechatBuyModal(amt || '');
+  const tier = (meritCurrent && Array.isArray(meritCurrent.sponsors) ? meritCurrent.sponsors : [])
+    .find((t) => Number(t.amount) === Number(amt));
+  showToast(tier
+    ? '请扫描弹出的二维码添加微信 zhensan688（赞助 ' + tier.amount + ' 功勋值，添加后备注「' + tier.amount + '」）'
+    : '请扫描弹出的二维码添加微信 zhensan688（赞助可以获得功勋值）');
+  try {
+    const p = api.copyText('zhensan688');
+    if (p && typeof p.then === 'function') {
+      p.then((r) => {
+        if (r && r.ok) showToast('已复制微信 zhensan688，也可直接扫弹出的二维码添加（赞助可以获得功勋值）');
+      }).catch(() => {});
+    }
+  } catch (err) {}
+}
+function initMeritShopUI() {
+  if (meritShopBound) return;
+  meritShopBound = true;
+  const autoRedeemBtn = $('meritAutoRedeemToggle');
+  if (autoRedeemBtn) autoRedeemBtn.addEventListener('click', async () => {
+    if (autoRedeemBtn.dataset.busy === '1') return;
+    if (meritCurrent && meritCurrent.passActive) {
+      showToast('尊享时长卡生效中，每天自动兑换 3 小时已自动关闭；到期后可重新开启');
+      return;
+    }
+    autoRedeemBtn.dataset.busy = '1';
+    const next = !(meritCurrent && meritCurrent.autoRedeemAlly !== false);
+    try {
+      const r = await api.meritSetAutoRedeem(next);
+      if (r && r.ok) {
+        if (r.merit) renderMerit(r.merit);
+        showToast(next
+          ? '已开启每天自动兑换 3 小时：每日 3 小时用完后，每 1 小时 60 功勋值（不足 1 小时按 1 小时计，只要超出就算下一档）'
+          : '已关闭每天自动兑换 3 小时：每日 3 小时仍可用，用完后不再扣功勋并暂停队友大招');
+        allyRefresh();
+      } else showToast((r && r.error) || '设置失败');
+    } catch (err) { showToast('设置失败，请重试'); }
+    delete autoRedeemBtn.dataset.busy;
+  });
+  const openBtn = $('meritShopBtn');
+  if (openBtn) openBtn.addEventListener('click', () => openMeritShop('skins'));
+  // V6.0.23：兑换功勋码页「赞助/投稿」整块一键隐藏/显示
+  const extraToggleBtn = $('shopCodeExtraToggleBtn');
+  const extraBlock = $('shopCodeExtraBlock');
+  if (extraToggleBtn && extraBlock) extraToggleBtn.addEventListener('click', () => {
+    const hidden = extraBlock.classList.toggle('is-hidden');
+    extraToggleBtn.textContent = hidden ? '显示说明' : '隐藏说明';
+    extraToggleBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+  });
+  // V6.0.35：最近 30 天消耗历史一键隐藏/显示
+  const histBoxEl = $('meritUsageHistory');
+  if (histBoxEl) histBoxEl.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('#meritHistoryToggleBtn');
+    if (!toggleBtn) return;
+    meritHistoryHidden = !meritHistoryHidden;
+    const histBody = $('meritHistoryBody');
+    if (histBody) histBody.style.display = meritHistoryHidden ? 'none' : '';
+    toggleBtn.textContent = meritHistoryHidden ? window.__t('merit.historyShow') : window.__t('merit.historyHide');
+    toggleBtn.setAttribute('aria-expanded', meritHistoryHidden ? 'false' : 'true');
+    histBoxEl.dataset.sig = '';
+  });
+  const creatorMsgClose = $('creatorMessageClose');
+  if (creatorMsgClose) creatorMsgClose.addEventListener('click', hideCreatorMessage);
+  const codeBtn = $('meritCodeBtn');
+  if (codeBtn) codeBtn.addEventListener('click', () => {
+    openMeritShop('codes');
+    setTimeout(() => { const inp = $('meritCodeInput'); if (inp) inp.focus(); }, 80);
+  });
+  const closeBtn = $('meritShopClose');
+  if (closeBtn) closeBtn.addEventListener('click', closeMeritShop);
+  const backdrop = $('meritShopBackdrop');
+  if (backdrop) backdrop.addEventListener('click', closeMeritShop);
+  document.querySelectorAll('.merit-shop-tabs .shop-tab').forEach((b) => {
+    b.addEventListener('click', () => switchMeritShopTab(b.dataset.shoptab));
+  });
+  // V6.0.28：界面显示模式（浅色 / 深色 / 跟随系统）迁移到顶栏“外观”弹窗
+  const appearanceBtn = $('appearanceBtn');
+  const appearanceModal = $('appearanceModal');
+  const appearanceCloseBtn = $('appearanceCloseBtn');
+  if (appearanceBtn && appearanceModal) appearanceBtn.addEventListener('click', () => { appearanceModal.style.display = 'flex'; });
+  if (appearanceCloseBtn && appearanceModal) appearanceCloseBtn.addEventListener('click', () => { appearanceModal.style.display = 'none'; });
+  if (appearanceModal) appearanceModal.addEventListener('click', async (e) => {
+    if (e.target === appearanceModal) { appearanceModal.style.display = 'none'; return; }
+    const themeBtn = e.target.closest('#shopThemeModes [data-theme-mode]');
+    if (!themeBtn) return;
+    const r = await api.meritSetTheme(themeBtn.dataset.themeMode);
+    if (r && r.ok) { if (r.merit) renderMerit(r.merit); showToast('界面显示模式已切换'); }
+    else showToast((r && r.error) || '切换失败');
+  });
+  // V6.0.52：自绘标题栏窗口控制按钮
+  const winMinBtn = $('winMinBtn');
+  const winMaxBtn = $('winMaxBtn');
+  const winCloseBtn = $('winCloseBtn');
+  const setWinMaximized = (on) => {
+    const max = !!on;
+    document.body.classList.toggle('window-maximized', max);
+    if (winMaxBtn) {
+      winMaxBtn.title = max ? '还原' : '最大化';
+      winMaxBtn.setAttribute('aria-label', max ? '还原' : '最大化');
+    }
+  };
+  if (winMinBtn) winMinBtn.addEventListener('click', () => { api.winMinimize(); });
+  if (winMaxBtn) winMaxBtn.addEventListener('click', async () => {
+    const max = await api.winToggleMaximize();
+    setWinMaximized(max);
+  });
+  if (winCloseBtn) winCloseBtn.addEventListener('click', () => { api.winClose(); });
+  if (api.onWinMaximizedChange) api.onWinMaximizedChange(setWinMaximized);
+  if (api.winIsMaximized) api.winIsMaximized().then(setWinMaximized).catch(() => {});
+  const modal = $('meritShopModal');
+  if (modal) modal.addEventListener('click', async (e) => {
+    const sponsorBtn = e.target.closest('[data-sponsor-amount]');
+    if (sponsorBtn) {
+      handleSponsorBuy(sponsorBtn.dataset.sponsorAmount || '');
+      return;
+    }
+    const actBtn = e.target.closest('[data-shop-act]');
+    if (actBtn) {
+      const act = actBtn.dataset.shopAct;
+      const id = actBtn.dataset.id || '';
+      actBtn.disabled = true;
+      try {
+        let r;
+        if (act === 'buy') {
+          const nameEl = actBtn.closest('.skin-card, .title-item, .shop-medal-card');
+          r = await api.meritShopBuy(id);
+        } else if (act === 'equip-skin') r = await api.meritEquipSkin(id);
+        else if (act === 'unequip-skin') r = await api.meritUnequipSkin(id);
+        else if (act === 'equip-title') r = await api.meritEquipTitle(id);
+        if (r && r.ok) {
+          if (r.merit) renderMerit(r.merit);
+          if (act === 'buy') showToast('兑换成功！' + (r.item ? '「' + r.item.name + '」已解锁' : ''));
+          else if (act === 'equip-skin') showToast('外观已切换');
+          else if (act === 'unequip-skin') showToast('已卸下外观');
+          else if (act === 'equip-title') showToast(id ? '称号已佩戴' : '已取消佩戴称号');
+        } else showToast((r && r.error) || '操作失败');
+      } catch (err) { showToast('操作失败，请重试'); }
+      actBtn.disabled = false;
+      return;
+    }
+    if (e.target.closest('#meritMachineCopyBtn')) {
+      const midEl = $('meritMachineId');
+      const mid = midEl ? String(midEl.textContent || '').trim() : '';
+      if (!mid || mid === '—') { showToast(window.__t('merit.machineIdWaiting')); return; }
+      try {
+        await api.copyText(mid);
+        showToast(window.__t('merit.machineIdCopied'));
+      } catch (err) { showToast(window.__t('merit.machineIdCopyFailed')); }
+      return;
+    }
+    if (e.target.closest('#meritCodeRedeemBtn')) {
+      const input = $('meritCodeInput');
+      const code = input ? input.value.trim() : '';
+      if (!code) { showToast('请先粘贴功勋码'); return; }
+      const btn = $('meritCodeRedeemBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const r = await api.meritRedeemCode(code);
+        if (r && r.ok) {
+          if (r.merit) renderMerit(r.merit);
+          if (input) input.value = '';
+          let msg = '功勋码兑换成功！';
+          if (r.kind === 'merit') msg = '功勋码兑换成功：功勋值 +' + r.amount;
+          else if (r.itemName) msg = '功勋码兑换成功：已解锁「' + r.itemName + '」';
+          showToast(msg);
+          const note = r.note != null ? String(r.note).trim() : '';
+          if (note) showCreatorMessage(note, 10000);
+        } else showToast((r && r.error) || '功勋码无效');
+      } catch (err) { showToast('兑换失败，请重试'); }
+      if (btn) btn.disabled = false;
+    }
+  });
+  const codeInput = $('meritCodeInput');
+  if (codeInput) codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); const b = $('meritCodeRedeemBtn'); if (b) b.click(); }
+  });
+  // 联系微信赞助二维码弹窗
+  const wxClose = $('wechatBuyClose');
+  if (wxClose) wxClose.addEventListener('click', closeWechatBuyModal);
+  const wxBackdrop = $('wechatBuyBackdrop');
+  if (wxBackdrop) wxBackdrop.addEventListener('click', closeWechatBuyModal);
+  const shopWxId = $('shopWechatId');
+  if (shopWxId) shopWxId.addEventListener('click', () => openWechatBuyModal(''));
+  const contribWxId = $('shopContributeWechat');
+  if (contribWxId) contribWxId.addEventListener('click', () => openWechatBuyModal(''));
+}
+
+// ---------- 勋章“获得样式”展示 ----------
+let medalPinned = false;
+let medalHideTimer = null;
+function findMedalShowcase(kind, id) {
+  if (!meritCurrent) return null;
+  if (kind === 'ach') {
+    const a = (meritCurrent.achievements || []).find((x) => x.id === id);
+    if (!a) return null;
+    return {
+      image: a.image, name: a.name, tier: a.tier + ' · ' + a.period + '勋章', desc: a.desc, unlocked: !!a.unlocked,
+      state: a.unlocked ? ('★ 已获得 · 功勋加成 +' + a.cumulativeBonus + '%') : ('尚未解锁 · 累计活跃 ' + (a.activeDays || 0) + ' / ' + a.days + ' 天，还差 ' + a.remainDays + ' 天'),
+    };
+  }
+  if (kind === 'task') {
+    const x = (meritCurrent.medals || []).find((y) => y.kind === 'task' && y.id === id);
+    if (!x) return null;
+    return {
+      image: x.icon, name: x.name, tier: x.tier + ' · 挑战勋章', desc: x.desc, unlocked: !!x.unlocked,
+      state: x.unlocked ? '★ 已获得 · 完成每日挑战的荣誉见证' : ('尚未解锁 · ' + x.desc),
+    };
+  }
+  if (kind === 'shop') {
+    const x = (meritCurrent.shopMedals || []).find((y) => y.id === id);
+    if (!x) return null;
+    return {
+      image: x.image, name: x.name, tier: x.tier + ' · 荣耀奖牌', desc: x.desc, unlocked: !!x.owned,
+      state: x.owned ? '★ 已拥有 · 展示在荣耀奖牌墙' : ('尚未拥有 · 兑换中心 ' + x.price + ' 功勋值兑换'),
+    };
+  }
+  return null;
+}
+function showMedalShowcase(kind, id, pin) {
+  const info = findMedalShowcase(kind, id);
+  if (!info) return;
+  const box = $('medalShowcase');
+  const card = $('medalShowcaseCard');
+  if (!box || !card) return;
+  if (medalHideTimer) { clearTimeout(medalHideTimer); medalHideTimer = null; }
+  if (pin) medalPinned = true;
+  const img = $('medalShowcaseImg');
+  if (img) { img.src = info.image; img.style.display = info.image ? '' : 'none'; }
+  if ($('medalShowcaseTier')) $('medalShowcaseTier').textContent = info.tier;
+  if ($('medalShowcaseName')) $('medalShowcaseName').textContent = info.name;
+  if ($('medalShowcaseDesc')) $('medalShowcaseDesc').textContent = info.desc;
+  if ($('medalShowcaseState')) {
+    $('medalShowcaseState').textContent = info.state;
+    $('medalShowcaseState').classList.toggle('locked', !info.unlocked);
+  }
+  card.classList.toggle('locked', !info.unlocked);
+  box.classList.add('open');
+  box.setAttribute('aria-hidden', 'false');
+  card.classList.remove('show');
+  void card.offsetWidth;
+  card.classList.add('show');
+}
+function hideMedalShowcase(force) {
+  if (medalPinned && !force) return;
+  medalPinned = false;
+  const box = $('medalShowcase');
+  if (!box) return;
+  box.classList.remove('open');
+  box.setAttribute('aria-hidden', 'true');
+}
+// 勋章悬停预览开关：默认关闭，避免鼠标划过勋章时误触弹出大图；点击勋章仍可主动查看
+const MEDAL_PREVIEW_STORAGE_KEY = 'war3tools.medalHoverPreview';
+let medalHoverPreviewOn = false;
+try { medalHoverPreviewOn = window.localStorage && window.localStorage.getItem(MEDAL_PREVIEW_STORAGE_KEY) === '1'; } catch (e) { medalHoverPreviewOn = false; }
+function syncMedalPreviewToggle() {
+  const btn = $('medalPreviewToggle');
+  if (!btn) return;
+  btn.textContent = medalHoverPreviewOn ? '预览：开' : '预览：关';
+  btn.classList.toggle('on', medalHoverPreviewOn);
+  btn.setAttribute('aria-pressed', medalHoverPreviewOn ? 'true' : 'false');
+  btn.title = medalHoverPreviewOn
+    ? '当前已开启：鼠标划过勋章会弹出获得样式大图（点击关闭可避免误触）'
+    : '当前已关闭：鼠标划过勋章不会弹大图，点击勋章仍可查看；点击开启悬停预览';
+}
+let medalShowcaseBound = false;
+function initMedalShowcaseUI() {
+  if (medalShowcaseBound) return;
+  medalShowcaseBound = true;
+  syncMedalPreviewToggle();
+  const previewToggle = $('medalPreviewToggle');
+  if (previewToggle) previewToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    medalHoverPreviewOn = !medalHoverPreviewOn;
+    try { window.localStorage.setItem(MEDAL_PREVIEW_STORAGE_KEY, medalHoverPreviewOn ? '1' : '0'); } catch (err) {}
+    syncMedalPreviewToggle();
+    if (!medalHoverPreviewOn && !medalPinned) hideMedalShowcase(true);
+    showToast(medalHoverPreviewOn ? '勋章悬停预览已开启：鼠标划过勋章会弹出大图' : '勋章悬停预览已关闭：点击勋章仍可查看大图');
+  });
+  const isMedal = (t) => t && t.closest ? t.closest('[data-medal-kind]') : null;
+  document.addEventListener('mouseover', (e) => {
+    if (!medalHoverPreviewOn) return;
+    const m = isMedal(e.target);
+    if (!m) return;
+    if (e.relatedTarget && m.contains(e.relatedTarget)) return;
+    showMedalShowcase(m.dataset.medalKind, m.dataset.medalId, false);
+  });
+  document.addEventListener('mouseout', (e) => {
+    const m = isMedal(e.target);
+    if (!m || medalPinned) return;
+    if (e.relatedTarget && (m.contains(e.relatedTarget) || (e.relatedTarget.closest && e.relatedTarget.closest('#medalShowcaseCard')))) return;
+    if (medalHideTimer) clearTimeout(medalHideTimer);
+    medalHideTimer = setTimeout(() => { medalHideTimer = null; if (!medalPinned) hideMedalShowcase(false); }, 160);
+  });
+  document.addEventListener('click', (e) => {
+    const m = isMedal(e.target);
+    if (m) { e.preventDefault(); showMedalShowcase(m.dataset.medalKind, m.dataset.medalId, true); return; }
+    if (e.target && e.target.closest && e.target.closest('#medalShowcaseClose')) { hideMedalShowcase(true); return; }
+    const box = $('medalShowcase');
+    if (box && box.classList.contains('open') && !(e.target && e.target.closest && e.target.closest('#medalShowcaseCard'))) hideMedalShowcase(true);
+  });
+  document.addEventListener('focusin', (e) => {
+    if (!medalHoverPreviewOn) return;
+    const m = isMedal(e.target);
+    if (m) showMedalShowcase(m.dataset.medalKind, m.dataset.medalId, false);
+  });
+  document.addEventListener('focusout', (e) => {
+    const m = isMedal(e.target);
+    if (m && !medalPinned) hideMedalShowcase(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if ($('medalShowcase') && $('medalShowcase').classList.contains('open')) { hideMedalShowcase(true); return; }
+      if ($('meritShopModal') && $('meritShopModal').classList.contains('open')) closeMeritShop();
+      return;
+    }
+    const m = isMedal(e.target);
+    if (m && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showMedalShowcase(m.dataset.medalKind, m.dataset.medalId, true); }
+  });
+  const card = $('medalShowcaseCard');
+  if (card) {
+    card.addEventListener('mouseenter', () => { if (medalHideTimer) { clearTimeout(medalHideTimer); medalHideTimer = null; } });
+    card.addEventListener('mouseleave', () => {
+      if (medalPinned) return;
+      if (medalHideTimer) clearTimeout(medalHideTimer);
+      medalHideTimer = setTimeout(() => { medalHideTimer = null; if (!medalPinned) hideMedalShowcase(false); }, 160);
+    });
+  }
+  const box = $('medalShowcase');
+  if (box) box.addEventListener('click', (e) => { if (e.target === box) hideMedalShowcase(true); });
+}
+
+let meritCredentialBound = false;
+function initMeritCredentialUI() {
+  if (meritCredentialBound) return;
+  meritCredentialBound = true;
+  const exp = $('meritExportBtn');
+  if (exp) exp.addEventListener('click', async () => {
+    // V6.0.23：未满 2 年累计活跃时按钮只显示 ******** 且不可用，点击不提示真实原因
+    if (exp.classList.contains('credential-masked')) return;
+    exp.disabled = true;
+    try {
+      const r = await api.exportMeritCredential();
+      if (r && r.ok) showToast('功勋数据已导出：' + (r.path || ''));
+      else if (r && r.locked) { renderMeritCredentialButtons(meritCurrent || {}); return; }
+      else if (r && !r.canceled) showToast('导出失败：' + ((r && r.error) || '未知错误'));
+    } catch (e) { showToast('导出失败，请重试'); }
+    if (meritCurrent) renderMeritCredentialButtons(meritCurrent); else exp.disabled = false;
+  });
+  const imp = $('meritImportBtn');
+  if (imp) imp.addEventListener('click', async () => {
+    // V6.0.24：未满 3 年累计活跃时导入按钮与导出一致，彻底禁用，点击不弹确认框、不提示原因
+    if (imp.disabled || imp.classList.contains('credential-masked')) return;
+    const ok = await api.confirmDialog('导入功勋数据会覆盖当前电脑上的功勋值、等级、每日任务进度、成就与勋章记录。\n\n确定继续导入吗？');
+    if (!ok) return;
+    imp.disabled = true;
+    try {
+      const r = await api.importMeritCredential();
+      if (r && r.ok) {
+        if (r.merit) renderMerit(r.merit);
+        if (r.credentialSwitched || r.credentialLockedToday) showToast('功勋数据已导入；今日队友大招与截图功能暂停，次日 0 点恢复');
+        else showToast('功勋数据导入成功，全部进度已恢复');
+      } else if (r && r.locked) {
+        meritRefresh();
+      } else if (r && !r.canceled) {
+        showToast('导入失败：' + ((r && r.error) || '数据无效'));
+      }
+    } catch (e) { showToast('导入失败，请重试'); }
+    if (meritCurrent) renderMeritCredentialButtons(meritCurrent);
+    else imp.disabled = true;
+    meritRefresh();
+  });
+}
+async function meritRefresh() {
+  try { const m = await api.getMerit(); renderMerit(m); } catch (e) {}
+}
+
+// ======================= 安全软件拦截提示 UI =======================
+let runtimeWarnBound = false;
+let runtimeWarningsList = [];
+function renderRuntimeWarnings(list) {
+  const box = $('runtimeWarning');
+  if (!box) return;
+  runtimeWarningsList = Array.isArray(list) ? list.slice() : [];
+  if (!runtimeWarningsList.length) { box.style.display = 'none'; return; }
+  const files = runtimeWarningsList.map((w) => w.file).join('、');
+  const feats = Array.from(new Set(runtimeWarningsList.map((w) => w.feature))).join('、');
+  if ($('runtimeWarningTitle')) $('runtimeWarningTitle').textContent = '⚠ 部分后台功能暂未启动（' + files + '）';
+  if ($('runtimeWarningText')) $('runtimeWarningText').textContent = '受影响功能：' + feats + '。点「重试」可再启动一次；仍然不行再点「处理步骤」，按里面的方法把组件目录加入信任，对应功能就会恢复。';
+  box.style.display = 'flex';
+}
+function initSecurityWarningUI() {
+  if (runtimeWarnBound) return;
+  runtimeWarnBound = true;
+  const helpBtn = $('runtimeWarnHelpBtn');
+  const help = $('runtimeWarnHelp');
+  if (helpBtn && help) helpBtn.addEventListener('click', () => {
+    help.style.display = help.style.display === 'none' ? 'block' : 'none';
+  });
+  const openBtn = $('runtimeWarnOpenBtn');
+  if (openBtn) openBtn.addEventListener('click', async () => {
+    try {
+      const r = await api.openRuntimeFolder();
+      if (r && r.ok) showToast('已打开组件目录，把整个 runtime 文件夹加入信任区');
+      else showToast('打开目录失败：' + ((r && r.error) || '未知错误'));
+    } catch (e) { showToast('打开目录失败'); }
+  });
+  const copyBtn = $('runtimeWarnCopyBtn');
+  if (copyBtn) copyBtn.addEventListener('click', async () => {
+    const text = runtimeWarningsList.map((w) => w.path).filter(Boolean).join('\n');
+    if (!text) return;
+    try { await api.copyText(text); showToast('已复制组件路径，可粘贴到安全软件信任区'); } catch (e) {}
+  });
+  const retryBtn = $('runtimeWarnRetryBtn');
+  if (retryBtn) retryBtn.addEventListener('click', async () => {
+    retryBtn.disabled = true;
+    try {
+      await api.retryRuntime();
+      await new Promise((r) => setTimeout(r, 1200));
+      const list = await api.getRuntimeWarnings();
+      renderRuntimeWarnings(list || []);
+      showToast((list && list.length) ? '仍有组件异常，请确认已把整个 runtime 目录加入信任区' : '后台组件已重新启动');
+    } catch (e) { showToast('重试失败，请重启工具箱'); }
+    retryBtn.disabled = false;
+    meritRefresh();
+    allyRefresh();
+  });
+  try {
+    api.onRuntimeWarning((w) => {
+      if (w && w.cleared) { renderRuntimeWarnings([]); return; }
+      if (w && w.removed) {
+        runtimeWarningsList = runtimeWarningsList.filter((x) => x.file !== w.removed);
+        renderRuntimeWarnings(runtimeWarningsList);
+        return;
+      }
+      if (!w || !w.file) return;
+      if (!runtimeWarningsList.some((x) => x.file === w.file)) runtimeWarningsList.push(w);
+      renderRuntimeWarnings(runtimeWarningsList);
+    });
+  } catch (e) {}
+  try { api.getRuntimeWarnings().then((list) => renderRuntimeWarnings(list || [])).catch(() => {}); } catch (e) {}
+}
+
+async function allyRefresh() {
+  try {
+    const r = await api.getAllyUlt();
+    renderAllyUlt(r);
+  } catch (e) {}
+}
+async function allyPatch(patch) {
+  const keys = (patch && typeof patch === 'object') ? Object.keys(patch) : [];
+  const offlineSafe = keys.length > 0 && keys.every((k) => (k === 'enabled' && patch.enabled === false) || (k === 'screenshotHide' && patch.screenshotHide === false));
+  if (!offlineSafe && !(allyCurrent.status && allyCurrent.status.netOnline === true)) {
+    showToast(window.__t('net.requiredAlly'));
+    return { ok: false, offline: true };
+  }
+  if (allyUiBusy) return { ok: false, error: '操作太快，请稍后再试' };
+  allyUiBusy = true;
+  let out = null;
+  try {
+    const r = await api.setAllyUlt(patch);
+    out = r;
+    if (r && r.ok) renderAllyUlt(r);
+    else showToast((r && r.error) || '操作失败');
+  } catch (e) { showToast('操作失败'); out = { ok: false, error: '操作失败' }; }
+  allyUiBusy = false;
+  return out;
+}
+function initAllyUltUI() {
+  if (allyUiBound) return;
+  const root = $('tab-allyult');
+  if (!root) return;
+  allyUiBound = true;
+  // V6.0.33：断线拦截页“重新检测”
+  const netRetryBtn = $('allyNetRetryBtn');
+  if (netRetryBtn) netRetryBtn.addEventListener('click', async () => {
+    netRetryBtn.disabled = true;
+    try { await api.probeNetwork(); } catch (e) {}
+    await allyRefresh();
+    try { await meritRefresh(); } catch (e) {}
+    netRetryBtn.disabled = false;
+    if (!(allyCurrent.status && allyCurrent.status.netOnline === true)) showToast(window.__t('net.requiredAlly'));
+  });
+  const sw = $('allyEnableSwitch');
+  if (sw) {
+    const toggleEnable = () => allyPatch({ enabled: !(allyCurrent.config && allyCurrent.config.enabled === true) });
+    sw.addEventListener('click', toggleEnable);
+    sw.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleEnable(); } });
+  }
+  const hkBtn = $('allyHotkeyBtn');
+  const hkReset = $('allyHotkeyResetBtn');
+  const hkHint = $('allyHotkeyHint');
+  const currentHotkeyText = () => (allyCurrent.config && allyCurrent.config.hotkey) || 'F8';
+  const endCapture = () => {
+    allyHotkeyCapturing = false;
+    if (hkBtn) hkBtn.textContent = currentHotkeyText();
+  };
+  if (hkBtn) hkBtn.addEventListener('click', () => {
+    if (allyCurrent.config && allyCurrent.config.enabled === false) return;
+    allyHotkeyCapturing = true;
+    hkBtn.textContent = '请按组合键…';
+    if (hkHint) hkHint.textContent = '请直接按下新的组合键（例如 Alt+U），Esc 取消；默认 F8';
+  });
+  document.addEventListener('keydown', async (e) => {
+    if (!allyHotkeyCapturing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      endCapture();
+      if (hkHint) hkHint.textContent = '已取消，当前热键：' + currentHotkeyText();
+      return;
+    }
+    // 修饰键本身（Shift/Ctrl/Alt/Win）不能当主键，忽略并继续等主键
+    if ([16, 17, 18, 91, 92].indexOf(e.keyCode) >= 0) return;
+    const mod = (e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0);
+    const key = e.keyCode;
+    const conflict = describeHotkeyConflict(mod, key, 'ally');
+    if (conflict) {
+      endCapture();
+      if (hkHint) hkHint.textContent = conflict;
+      return;
+    }
+    if (mod === 0 && key < 112) {
+      if (hkHint) hkHint.textContent = '请使用组合键（Ctrl/Alt/Shift+键）或功能键 F1-F12';
+      return;
+    }
+    const label = hotkeyName(mod, key);
+    endCapture();
+    if (hkBtn) hkBtn.textContent = label;
+    if (hkHint) hkHint.textContent = '正在保存热键 ' + label + '…';
+    const r = await allyPatch({ hotkey: label });
+    if (r && r.ok === false) {
+      if (hkBtn) hkBtn.textContent = currentHotkeyText();
+      if (hkHint) hkHint.textContent = '⚠ ' + (r.error || '设置失败');
+    } else if (hkHint) {
+      hkHint.textContent = '已设置为 ' + label + '，在游戏里按 ' + label + ' 即可显示 / 隐藏队友大招面板（点击右侧按钮可重新设置）';
+      showToast('队友大招热键已设为 ' + label);
+    }
+  });
+  if (hkReset) hkReset.addEventListener('click', async () => {
+    allyHotkeyCapturing = false;
+    if (hkHint) hkHint.textContent = '正在恢复默认 F8…';
+    const r = await allyPatch({ hotkey: 'F8' });
+    if (r && r.ok) {
+      if (hkBtn) hkBtn.textContent = 'F8';
+      if (hkHint) hkHint.textContent = '已恢复默认 F8（游戏内按 F8 显示 / 隐藏面板）';
+      showToast('已恢复默认热键 F8');
+    } else if (hkHint) {
+      hkHint.textContent = '恢复默认失败，请重试';
+    }
+  });
+  // 截图隐藏勾选项：不在前端自行切换状态，全部交给后端校验（100 功勋值/小时、余额与硬锁），防止强行打开
+  const shotChk = $('allyScreenshotHideCheck');
+  if (shotChk) shotChk.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (!(allyCurrent.config && allyCurrent.config.enabled === true)) {
+      showToast(window.__t ? window.__t('ally.needEnableFirst') : '请先开启队友大招功能');
+      return;
+    }
+    if (allyUiBusy) return;
+    const cur = !!(allyCurrent.config && allyCurrent.config.screenshotHide === true);
+    const want = !cur;
+    const r = await allyPatch({ screenshotHide: want });
+    if (r && r.ok) {
+      const curSt = (r.status) || (allyCurrent && allyCurrent.status) || {};
+      const passFree = curSt.screenshotHidePassActive === true || curSt.screenshotHideCode === 'pass';
+      if (want) showToast(passFree
+        ? '已开启截图：队友大招面板与工具箱窗口在截图、录屏、直播中均不可见；尊享时长卡生效期内不扣功勋值'
+        : '已开启截图：队友大招面板与工具箱窗口在截图、录屏、直播中均不可见；100功勋值/小时，进入对局并显示队友大招后开始预扣首小时');
+      else showToast('已关闭截图；已预付的剩余时长会保留，下次开启继续使用');
+    } else {
+      allyRefresh();
+    }
+  });
+  // 自动连按 6 次 F1：开启后魔兽启动到设定秒数自动帮你连按
+  const af1Chk = $('allyAutoF1Check');
+  if (af1Chk) af1Chk.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (!(allyCurrent.config && allyCurrent.config.enabled === true)) {
+      showToast('请先开启队友大招功能');
+      return;
+    }
+    if (allyUiBusy) return;
+    const want = !(allyCurrent.config && allyCurrent.config.autoF1 === true);
+    const r = await allyPatch({ autoF1: want });
+    if (r && r.ok) showToast(want ? '已开启自动连按 6 次 F1；魔兽启动到设定秒数后自动触发一次' : '已关闭自动连按 6 次 F1');
+    else allyRefresh();
+  });
+  const af1Delay = $('allyAutoF1Delay');
+  if (af1Delay) {
+    const commitAf1Delay = async () => {
+      let n = parseInt(af1Delay.value, 10);
+      if (!isFinite(n)) n = 50;
+      if (n < 50) n = 50;
+      if (n > 160) n = 160;
+      af1Delay.value = String(n);
+      if (!allyCurrent.config || allyCurrent.config.autoF1Delay === n) return;
+      const r = await allyPatch({ autoF1Delay: n });
+      if (r && r.ok) showToast('自动连按 6 次 F1 已设为魔兽启动后第 ' + n + ' 秒');
+      else allyRefresh();
+    };
+    af1Delay.addEventListener('change', commitAf1Delay);
+    af1Delay.addEventListener('blur', commitAf1Delay);
+  }
+  // V6.0.27：按钮精简为“隐藏入口 / 显示入口”
+  const shotToggleBtn = $('allyShotToggleBtn');
+  if (shotToggleBtn) shotToggleBtn.addEventListener('click', () => {
+    const hidden = document.body.classList.toggle('ally-shot-entry-hidden');
+    shotToggleBtn.textContent = hidden ? '显示入口' : '隐藏入口';
+    shotToggleBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    showToast(hidden ? '已隐藏入口' : '已显示入口');
+  });
+  // V6.0.21：一键隐藏/显示说明文字（V6.0.34 起默认显示说明文字，用户打开即可看到）
+  const descToggleBtn = $('allyDescToggleBtn');
+  if (descToggleBtn) descToggleBtn.addEventListener('click', () => {
+    const hidden = document.body.classList.toggle('ally-desc-hidden');
+    descToggleBtn.textContent = hidden ? '显示说明文字' : '隐藏说明文字';
+    descToggleBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    showToast(hidden ? '已隐藏说明文字' : '已恢复显示说明文字');
+  });
+  if (descToggleBtn) {
+    document.body.classList.remove('ally-desc-hidden');
+    descToggleBtn.textContent = '隐藏说明文字';
+    descToggleBtn.setAttribute('aria-pressed', 'false');
+  }
+  // V6.0.30：队友大招免责声明弹窗
+  const allyDisclaimerBtn = $('allyDisclaimerBtn');
+  const allyDisclaimerModal = $('allyDisclaimerModal');
+  const allyDisclaimerCloseBtn = $('allyDisclaimerCloseBtn');
+  const closeAllyDisclaimer = () => {
+    if (!allyDisclaimerModal) return;
+    allyDisclaimerModal.style.display = 'none';
+    allyDisclaimerModal.setAttribute('aria-hidden', 'true');
+  };
+  const openAllyDisclaimer = () => {
+    if (!allyDisclaimerModal) return;
+    allyDisclaimerModal.style.display = 'flex';
+    allyDisclaimerModal.setAttribute('aria-hidden', 'false');
+    if (allyDisclaimerCloseBtn) allyDisclaimerCloseBtn.focus();
+  };
+  if (allyDisclaimerBtn) allyDisclaimerBtn.addEventListener('click', openAllyDisclaimer);
+  if (allyDisclaimerCloseBtn) allyDisclaimerCloseBtn.addEventListener('click', closeAllyDisclaimer);
+  if (allyDisclaimerModal) {
+    allyDisclaimerModal.addEventListener('click', (e) => { if (e.target === allyDisclaimerModal) closeAllyDisclaimer(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && allyDisclaimerModal.style.display !== 'none') closeAllyDisclaimer();
+    });
+  }
+  // 后台监控状态卡可关闭：游戏内悬浮窗已经能看到队友大招，不需要在软件里重复展示
+  const statusCard = $('allyStatusCard');
+  const statusClose = $('allyStatusCloseBtn');
+  const statusReopen = $('allyStatusReopenBtn');
+  const applyStatusCardVisibility = () => {
+    let closed = false;
+    try { closed = localStorage.getItem('allyStatusCardClosed') === '1'; } catch (e) {}
+    if (statusCard) statusCard.style.display = closed ? 'none' : '';
+    if (statusReopen) statusReopen.style.display = closed ? '' : 'none';
+  };
+  if (statusClose) statusClose.addEventListener('click', () => {
+    try { localStorage.setItem('allyStatusCardClosed', '1'); } catch (e) {}
+    applyStatusCardVisibility();
+    showToast('已关闭后台状态栏，游戏内悬浮窗不受影响');
+  });
+  if (statusReopen) statusReopen.addEventListener('click', () => {
+    try { localStorage.removeItem('allyStatusCardClosed'); } catch (e) {}
+    applyStatusCardVisibility();
+  });
+  applyStatusCardVisibility();
+  try { api.onAllyUltUpdate((d) => { if (d && d.ok) renderAllyUlt(d); }); } catch (e) {}
+  try { api.onMeritUpdate((m) => renderMerit(m)); } catch (e) {}
+  allyRefresh();
+  meritRefresh();
+  setInterval(allyRefresh, 800);
+  setInterval(meritRefresh, 2000);
+}
+
+// ======================= 全局自定义文字颜色（仅修改文字颜色，不影响背景/按钮/边框/皮肤等外观） =======================
+const CUSTOM_COLORS_KEY = 'war3tools.customTextColors.v2';
+const LEGACY_CUSTOM_COLORS_KEY = 'war3tools.customColors.v1';
+const CUSTOM_SWATCHES_KEY = 'war3tools.customSwatches.v1';
+const CUSTOM_SCHEMES_KEY = 'war3tools.customColorSchemes.v1';
+const COLOR_TARGETS = {
+  all: { varName: '--ct-all', label: '全部文字', sample: 'body' },
+  title: { varName: '--ct-title', label: '标题 / 强调文字', sample: '.fire-title' },
+  muted: { varName: '--ct-muted', label: '说明 / 次要小字', sample: '.brand' },
+  btn: { varName: '--ct-btn', label: '按钮 / 标签 / 标题栏', sample: '.tab-btn.active' },
+  ok: { varName: '--ct-ok', label: '成功 / 功勋高亮文字', sample: '.status-on' },
+  err: { varName: '--ct-err', label: '提醒 / 功勋值不足文字', sample: '.result-err' },
+};
+let customColorOverrides = {};
+let customSwatches = [];
+let customColorSchemes = [];
+let colorPickerBound = false;
+const colorPicker = { target: 'all', h: 20, s: 75, v: 76, hex: '#C2570E', originalHex: '#C2570E', updating: false, dragging: '' };
+
+function normalizeHexColor(v) {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  if (s[0] !== '#') s = '#' + s;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : '';
+}
+function hexToRgb(hex) {
+  const h = normalizeHexColor(hex);
+  if (!h) return { r: 0, g: 0, b: 0 };
+  return { r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) };
+}
+function rgbToHex(r, g, b) {
+  const c = (n) => Math.max(0, Math.min(255, Math.round(Number(n) || 0))).toString(16).padStart(2, '0');
+  return ('#' + c(r) + c(g) + c(b)).toUpperCase();
+}
+function rgbToHsv(r, g, b) {
+  r = Math.max(0, Math.min(255, Number(r) || 0)) / 255;
+  g = Math.max(0, Math.min(255, Number(g) || 0)) / 255;
+  b = Math.max(0, Math.min(255, Number(b) || 0)) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d > 1e-9) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h: Math.round(h), s: Math.round((max === 0 ? 0 : d / max) * 100), v: Math.round(max * 100) };
+}
+function hsvToRgb(h, s, v) {
+  h = ((Number(h) || 0) % 360 + 360) % 360;
+  s = Math.max(0, Math.min(100, Number(s) || 0)) / 100;
+  v = Math.max(0, Math.min(100, Number(v) || 0)) / 100;
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+  let rp = 0, gp = 0, bp = 0;
+  if (h < 60) { rp = c; gp = x; }
+  else if (h < 120) { rp = x; gp = c; }
+  else if (h < 180) { gp = c; bp = x; }
+  else if (h < 240) { gp = x; bp = c; }
+  else if (h < 300) { rp = x; bp = c; }
+  else { rp = c; bp = x; }
+  return { r: Math.round((rp + m) * 255), g: Math.round((gp + m) * 255), b: Math.round((bp + m) * 255) };
+}
+function mixHex(hex, targetHex, ratio) {
+  const a = hexToRgb(hex), b = hexToRgb(targetHex);
+  const t = Math.max(0, Math.min(1, ratio));
+  return rgbToHex(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
+}
+function setRootColorVar(key, hex) {
+  const info = COLOR_TARGETS[key];
+  if (!info) return;
+  const root = document.documentElement;
+  if (hex) root.style.setProperty(info.varName, hex);
+  else root.style.removeProperty(info.varName);
+}
+// V6.0.29：自定义文字颜色按当前主题自适应对比度，避免浅色下保存的深色字在深色主题里“黑底黑字”
+function colorRelativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+function colorContrastRatio(a, b) {
+  const la = colorRelativeLuminance(a), lb = colorRelativeLuminance(b);
+  const hi = Math.max(la, lb), lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function adaptCustomTextColorForTheme(hex, key) {
+  const base = normalizeHexColor(hex);
+  if (!base) return '';
+  const light = document.documentElement.dataset.theme === 'light';
+  const bg = light ? '#fbf5eb' : '#2a1710';
+  const target = light ? '#24140b' : '#fff2e2';
+  const minRatio = light ? (key === 'muted' ? 4.8 : 5.5) : (key === 'muted' ? 6.0 : 7.0);
+  if (colorContrastRatio(base, bg) >= minRatio) return base;
+  let lo = 0, hi = 1, best = target;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate = mixHex(base, target, mid);
+    if (colorContrastRatio(candidate, bg) >= minRatio) { hi = mid; best = candidate; }
+    else lo = mid;
+  }
+  return best;
+}
+function applyCustomColors() {
+  const root = document.documentElement;
+  let any = false;
+  for (const key of Object.keys(COLOR_TARGETS)) {
+    const val = normalizeHexColor(customColorOverrides[key] || '');
+    setRootColorVar(key, val ? adaptCustomTextColorForTheme(val, key) : '');
+    root.classList.toggle('ct-on-' + key, !!val);
+    if (val) any = true;
+  }
+  root.classList.toggle('custom-text-on', any);
+}
+function persistCustomColors() {
+  try { localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(customColorOverrides)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_SWATCHES_KEY, JSON.stringify(customSwatches)); } catch (e) {}
+  try { localStorage.setItem(CUSTOM_SCHEMES_KEY, JSON.stringify(customColorSchemes)); } catch (e) {}
+}
+function loadCustomColorPrefs() {
+  // 旧版会把背景/面板等外观一起改掉，这里丢弃旧配置，恢复为仅文字颜色
+  try { localStorage.removeItem(LEGACY_CUSTOM_COLORS_KEY); } catch (e) {}
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_COLORS_KEY) || '{}');
+    if (raw && typeof raw === 'object') {
+      for (const key of Object.keys(COLOR_TARGETS)) {
+        const v = normalizeHexColor(raw[key]);
+        if (v) customColorOverrides[key] = v;
+      }
+    }
+  } catch (e) { customColorOverrides = {}; }
+  try {
+    const list = JSON.parse(localStorage.getItem(CUSTOM_SWATCHES_KEY) || '[]');
+    if (Array.isArray(list)) {
+      customSwatches = [];
+      for (const v of list) {
+        const h = normalizeHexColor(v);
+        if (h && !customSwatches.includes(h) && customSwatches.length < 16) customSwatches.push(h);
+      }
+    }
+  } catch (e) { customSwatches = []; }
+  try {
+    const savedSchemes = JSON.parse(localStorage.getItem(CUSTOM_SCHEMES_KEY) || '[]');
+    customColorSchemes = [];
+    if (Array.isArray(savedSchemes)) {
+      const seenNames = new Set();
+      for (const item of savedSchemes) {
+        if (!item || typeof item !== 'object') continue;
+        const name = String(item.name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+        if (!name || seenNames.has(name)) continue;
+        const rawColors = item.colors && typeof item.colors === 'object' ? item.colors : {};
+        const colors = {};
+        for (const key of Object.keys(COLOR_TARGETS)) {
+          const h = normalizeHexColor(rawColors[key]);
+          if (h) colors[key] = h;
+        }
+        if (!Object.keys(colors).length) continue;
+        seenNames.add(name);
+        customColorSchemes.push({ name, colors, updatedAt: Number(item.updatedAt) || 0 });
+        if (customColorSchemes.length >= 20) break;
+      }
+    }
+  } catch (e) { customColorSchemes = []; }
+}
+function readComputedColorHex(key) {
+  const info = COLOR_TARGETS[key];
+  const root = document.documentElement;
+  // 读取软件主题原本的文字颜色，避免被当前预览/已保存的自定义文字色影响
+  const activeClasses = Array.from(root.classList).filter((c) => c === 'custom-text-on' || c.indexOf('ct-on-') === 0);
+  activeClasses.forEach((c) => root.classList.remove(c));
+  let raw = '';
+  try {
+    const el = document.querySelector(info.sample) || document.body;
+    raw = getComputedStyle(el).color || '';
+  } catch (e) {}
+  activeClasses.forEach((c) => root.classList.add(c));
+  const normalized = normalizeHexColor(raw);
+  if (normalized) return normalized;
+  const m = raw.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (m) return rgbToHex(m[1], m[2], m[3]);
+  return '#F7EDE2';
+}
+function drawColorCanvases() {
+  const sv = $('colorSV'), hue = $('colorHue');
+  if (sv && sv.getContext) {
+    const ctx = sv.getContext('2d');
+    const w = sv.width, h = sv.height;
+    const pure = hsvToRgb(colorPicker.h, 100, 100);
+    ctx.fillStyle = rgbToHex(pure.r, pure.g, pure.b);
+    ctx.fillRect(0, 0, w, h);
+    const gx = ctx.createLinearGradient(0, 0, w, 0);
+    gx.addColorStop(0, 'rgba(255,255,255,1)'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gx; ctx.fillRect(0, 0, w, h);
+    const gy = ctx.createLinearGradient(0, 0, 0, h);
+    gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.fillStyle = gy; ctx.fillRect(0, 0, w, h);
+    const px = (colorPicker.s / 100) * w, py = (1 - colorPicker.v / 100) * h;
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  if (hue && hue.getContext) {
+    const ctx = hue.getContext('2d');
+    const w = hue.width, h = hue.height;
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    for (let i = 0; i <= 6; i++) {
+      const rgb = hsvToRgb(i * 60, 100, 100);
+      grad.addColorStop(i / 6, rgbToHex(rgb.r, rgb.g, rgb.b));
+    }
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    const x = (colorPicker.h / 360) * w;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 3, 2, 6, h - 4, 2) : ctx.rect(x - 3, 2, 6, h - 4);
+    ctx.fill(); ctx.stroke();
+  }
+}
+function syncColorPickerInputs() {
+  const rgb = hsvToRgb(colorPicker.h, colorPicker.s, colorPicker.v);
+  const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+  colorPicker.hex = hex;
+  colorPicker.updating = true;
+  const setVal = (id, val) => { const el = $(id); if (el) el.value = val; };
+  setVal('colorInputR', rgb.r); setVal('colorInputG', rgb.g); setVal('colorInputB', rgb.b);
+  setVal('colorInputH', colorPicker.h); setVal('colorInputS', colorPicker.s); setVal('colorInputV', colorPicker.v);
+  setVal('colorHexInput', hex);
+  if ($('colorHexPreview')) $('colorHexPreview').textContent = hex;
+  if ($('colorPreviewOld')) $('colorPreviewOld').style.background = colorPicker.originalHex;
+  if ($('colorPreviewNew')) $('colorPreviewNew').style.background = hex;
+  colorPicker.updating = false;
+  drawColorCanvases();
+  setRootColorVar(colorPicker.target, adaptCustomTextColorForTheme(hex, colorPicker.target));
+  document.documentElement.classList.add('custom-text-on', 'ct-on-' + colorPicker.target);
+}
+function setPickerFromRgb(r, g, b) {
+  const hsv = rgbToHsv(r, g, b);
+  colorPicker.h = hsv.h; colorPicker.s = hsv.s; colorPicker.v = hsv.v;
+  syncColorPickerInputs();
+}
+function setPickerFromHex(hex) {
+  const n = normalizeHexColor(hex);
+  if (!n) return false;
+  const rgb = hexToRgb(n);
+  setPickerFromRgb(rgb.r, rgb.g, rgb.b);
+  return true;
+}
+function loadPickerTarget(target, keepOriginal) {
+  colorPicker.target = COLOR_TARGETS[target] ? target : 'all';
+  const sel = $('colorTargetSel');
+  if (sel) sel.value = colorPicker.target;
+  applyCustomColors();
+  let hex = normalizeHexColor(customColorOverrides[colorPicker.target] || '');
+  if (!hex) hex = readComputedColorHex(colorPicker.target);
+  if (!keepOriginal) colorPicker.originalHex = hex;
+  setPickerFromHex(hex);
+}
+function renderColorSwatches() {
+  const box = $('colorSwatches');
+  if (!box) return;
+  if (!customSwatches.length) {
+    box.innerHTML = '<span class="muted" style="font-size:11px">还没有保存的颜色，点上方「保存当前色」添加</span>';
+    return;
+  }
+  box.innerHTML = customSwatches.map((h, i) =>
+    '<span class="color-swatch" data-swatch-index="' + i + '" style="background:' + h + '" title="点击使用 ' + h + '"></span>'
+  ).join('');
+}
+function collectCurrentSchemeColors() {
+  const colors = {};
+  for (const key of Object.keys(COLOR_TARGETS)) {
+    const saved = normalizeHexColor(customColorOverrides[key] || '');
+    if (saved) colors[key] = saved;
+  }
+  const currentHex = normalizeHexColor(colorPicker.hex);
+  if (currentHex && COLOR_TARGETS[colorPicker.target]) colors[colorPicker.target] = currentHex;
+  return colors;
+}
+function renderColorSchemes() {
+  const box = $('colorSchemes');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!customColorSchemes.length) {
+    const empty = document.createElement('span');
+    empty.className = 'color-schemes-empty';
+    empty.textContent = '还没有保存的方案：调好文字颜色后输入名称，点「保存方案」即可整套保存';
+    box.appendChild(empty);
+    return;
+  }
+  customColorSchemes.forEach((scheme, idx) => {
+    const row = document.createElement('div');
+    row.className = 'color-scheme-item';
+    const dots = document.createElement('span');
+    dots.className = 'color-scheme-dots';
+    const keys = Object.keys(COLOR_TARGETS).filter((k) => scheme.colors && scheme.colors[k]);
+    for (const key of keys.slice(0, 6)) {
+      const dot = document.createElement('i');
+      dot.style.background = scheme.colors[key];
+      dot.title = COLOR_TARGETS[key].label + ' ' + scheme.colors[key];
+      dots.appendChild(dot);
+    }
+    const name = document.createElement('span');
+    name.className = 'color-scheme-name';
+    name.textContent = scheme.name;
+    name.title = scheme.name + ' · 共 ' + keys.length + ' 项文字颜色';
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'btn-mini color-scheme-apply';
+    applyBtn.dataset.schemeIndex = String(idx);
+    applyBtn.textContent = '应用';
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-mini color-scheme-del';
+    delBtn.dataset.schemeIndex = String(idx);
+    delBtn.textContent = '删除';
+    row.append(dots, name, applyBtn, delBtn);
+    box.appendChild(row);
+  });
+}
+function saveCurrentColorScheme() {
+  const input = $('colorSchemeName');
+  const name = String((input && input.value) || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+  if (!name) {
+    showToast('请先输入方案名称');
+    if (input) input.focus();
+    return;
+  }
+  const colors = collectCurrentSchemeColors();
+  if (!Object.keys(colors).length) { showToast('当前没有可保存的文字颜色'); return; }
+  const existing = customColorSchemes.findIndex((s) => s.name === name);
+  if (existing >= 0) {
+    customColorSchemes[existing] = { name, colors, updatedAt: Date.now() };
+    persistCustomColors();
+    renderColorSchemes();
+    if (input) input.value = '';
+    showToast('已更新方案「' + name + '」');
+    return;
+  }
+  if (customColorSchemes.length >= 20) { showToast('自定义方案最多保存 20 个，请先删除不用的方案'); return; }
+  customColorSchemes.unshift({ name, colors, updatedAt: Date.now() });
+  persistCustomColors();
+  renderColorSchemes();
+  if (input) input.value = '';
+  showToast('已保存方案「' + name + '」');
+}
+function openColorModal() {
+  const modal = $('colorModal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  try {
+    applyCustomColors();
+    renderColorSwatches();
+    renderColorSchemes();
+    const last = colorPicker.target;
+    loadPickerTarget(last, false);
+  } catch (err) {
+    showToast('调色面板初始化失败：' + ((err && err.message) || '未知错误'));
+  }
+}
+function closeColorModal() {
+  const modal = $('colorModal');
+  if (modal) modal.style.display = 'none';
+  // 取消未保存的预览，回到已保存的文字颜色
+  document.documentElement.classList.remove('custom-text-on');
+  Object.keys(COLOR_TARGETS).forEach((k) => document.documentElement.classList.remove('ct-on-' + k));
+  applyCustomColors();
+}
+function bindColorCanvasDrag(canvas, onMove) {
+  if (!canvas) return;
+  const handle = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    onMove(x / rect.width, y / rect.height);
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    colorPicker.dragging = canvas.id;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    handle(e);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (colorPicker.dragging !== canvas.id) return;
+    handle(e);
+  });
+  const end = (e) => {
+    if (colorPicker.dragging === canvas.id) colorPicker.dragging = '';
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+}
+function initColorPickerUI() {
+  loadCustomColorPrefs();
+  applyCustomColors();
+  if (colorPickerBound) return;
+  colorPickerBound = true;
+  const btn = $('colorPickerBtn');
+  if (btn) btn.addEventListener('click', openColorModal);
+  if ($('colorModalClose')) $('colorModalClose').addEventListener('click', closeColorModal);
+  const modal = $('colorModal');
+  if (modal) {
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeColorModal(); });
+    modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeColorModal(); });
+  }
+  const targetSel = $('colorTargetSel');
+  if (targetSel) targetSel.addEventListener('change', () => loadPickerTarget(targetSel.value, false));
+  bindColorCanvasDrag($('colorSV'), (nx, ny) => {
+    colorPicker.s = Math.round(nx * 100);
+    colorPicker.v = Math.round((1 - ny) * 100);
+    syncColorPickerInputs();
+  });
+  bindColorCanvasDrag($('colorHue'), (nx) => {
+    colorPicker.h = Math.max(0, Math.min(359, Math.round(nx * 360)));
+    syncColorPickerInputs();
+  });
+  const bindNum = (id, apply) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      if (colorPicker.updating) return;
+      apply();
+    });
+  };
+  bindNum('colorInputR', () => {
+    const r = Number($('colorInputR').value) || 0, g = Number($('colorInputG').value) || 0, b = Number($('colorInputB').value) || 0;
+    setPickerFromRgb(r, g, b);
+  });
+  bindNum('colorInputG', () => {
+    const r = Number($('colorInputR').value) || 0, g = Number($('colorInputG').value) || 0, b = Number($('colorInputB').value) || 0;
+    setPickerFromRgb(r, g, b);
+  });
+  bindNum('colorInputB', () => {
+    const r = Number($('colorInputR').value) || 0, g = Number($('colorInputG').value) || 0, b = Number($('colorInputB').value) || 0;
+    setPickerFromRgb(r, g, b);
+  });
+  const applyHsvInputs = () => {
+    colorPicker.h = Math.max(0, Math.min(360, Number($('colorInputH').value) || 0));
+    colorPicker.s = Math.max(0, Math.min(100, Number($('colorInputS').value) || 0));
+    colorPicker.v = Math.max(0, Math.min(100, Number($('colorInputV').value) || 0));
+    syncColorPickerInputs();
+  };
+  bindNum('colorInputH', applyHsvInputs);
+  bindNum('colorInputS', applyHsvInputs);
+  bindNum('colorInputV', applyHsvInputs);
+  const hexInput = $('colorHexInput');
+  if (hexInput) {
+    hexInput.addEventListener('input', () => {
+      if (colorPicker.updating) return;
+      const n = normalizeHexColor(hexInput.value);
+      if (n) setPickerFromHex(n);
+    });
+    hexInput.addEventListener('blur', () => {
+      const n = normalizeHexColor(hexInput.value);
+      if (n) setPickerFromHex(n); else syncColorPickerInputs();
+    });
+  }
+  if ($('colorApplyBtn')) $('colorApplyBtn').addEventListener('click', () => {
+    const hex = normalizeHexColor(colorPicker.hex);
+    if (!hex) { showToast('颜色格式无效'); return; }
+    customColorOverrides[colorPicker.target] = hex;
+    applyCustomColors();
+    persistCustomColors();
+    colorPicker.originalHex = hex;
+    if ($('colorPreviewOld')) $('colorPreviewOld').style.background = hex;
+    showToast('已应用「' + COLOR_TARGETS[colorPicker.target].label + '」：' + hex);
+  });
+  if ($('colorResetTargetBtn')) $('colorResetTargetBtn').addEventListener('click', () => {
+    delete customColorOverrides[colorPicker.target];
+    applyCustomColors();
+    persistCustomColors();
+    loadPickerTarget(colorPicker.target, false);
+    showToast('已恢复「' + COLOR_TARGETS[colorPicker.target].label + '」默认颜色');
+  });
+  if ($('colorResetAllBtn')) $('colorResetAllBtn').addEventListener('click', () => {
+    customColorOverrides = {};
+    applyCustomColors();
+    persistCustomColors();
+    loadPickerTarget(colorPicker.target, false);
+    showToast('已恢复全部默认颜色');
+  });
+  if ($('colorSaveSwatchBtn')) $('colorSaveSwatchBtn').addEventListener('click', () => {
+    const hex = normalizeHexColor(colorPicker.hex);
+    if (!hex) return;
+    if (customSwatches.includes(hex)) { showToast('色板里已经有这个颜色了'); return; }
+    customSwatches.unshift(hex);
+    if (customSwatches.length > 16) customSwatches.length = 16;
+    persistCustomColors();
+    renderColorSwatches();
+    showToast('已保存到自定义色板：' + hex);
+  });
+  const swBox = $('colorSwatches');
+  if (swBox) swBox.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-swatch-index]');
+    if (!item) return;
+    const hex = customSwatches[Number(item.dataset.swatchIndex) || 0];
+    if (hex) setPickerFromHex(hex);
+  });
+  if ($('colorSaveSchemeBtn')) $('colorSaveSchemeBtn').addEventListener('click', saveCurrentColorScheme);
+  const schemeNameInput = $('colorSchemeName');
+  if (schemeNameInput) {
+    schemeNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveCurrentColorScheme(); }
+    });
+  }
+  const schemeBox = $('colorSchemes');
+  if (schemeBox) schemeBox.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-scheme-index]');
+    if (!btn) return;
+    const scheme = customColorSchemes[Number(btn.dataset.schemeIndex) || 0];
+    if (!scheme) return;
+    if (btn.classList.contains('color-scheme-apply')) {
+      customColorOverrides = {};
+      for (const key of Object.keys(COLOR_TARGETS)) {
+        const h = normalizeHexColor(scheme.colors && scheme.colors[key]);
+        if (h) customColorOverrides[key] = h;
+      }
+      applyCustomColors();
+      persistCustomColors();
+      loadPickerTarget(colorPicker.target, false);
+      showToast('已应用方案「' + scheme.name + '」（共 ' + Object.keys(customColorOverrides).length + ' 项文字颜色）');
+    } else if (btn.classList.contains('color-scheme-del')) {
+      const schemeName = scheme.name;
+      let ok = true;
+      try {
+        if (api && api.confirmDialog) ok = await api.confirmDialog('确定删除自定义方案「' + schemeName + '」吗？\n删除后不影响当前已经应用的颜色。');
+      } catch (err) {}
+      if (!ok) return;
+      const at = customColorSchemes.findIndex((s) => s.name === schemeName);
+      if (at < 0) return;
+      customColorSchemes.splice(at, 1);
+      persistCustomColors();
+      renderColorSchemes();
+      showToast('已删除方案「' + schemeName + '」');
+    }
+  });
 }
 
 async function init() {
@@ -371,10 +2464,25 @@ async function init() {
   // 标签页切换
   const tabNav = $('tabNav');
   if (tabNav) {
-    tabNav.addEventListener('click', (e) => {
+    tabNav.addEventListener('click', async (e) => {
       const btn = e.target.closest('.tab-btn');
       if (!btn) return;
       const tab = btn.dataset.tab;
+      // V6.0.41：软件启动后 5 秒内“队友大招”页签显示“正在连接中”且不允许点击
+      if (tab === 'allyult' && isAllyTabStartupLocked()) {
+        showToast(window.__t ? window.__t('tab.connecting') : '正在连接中');
+        return;
+      }
+      // V6.0.33：未检测到真实联网时，队友大招页签点不进去（后端同样会拒绝所有操作）
+      if (tab === 'allyult') {
+        let online = false;
+        try { const nr = await api.probeNetwork(); online = !!(nr && nr.online); } catch (err) {}
+        if (!online) {
+          showToast(window.__t('net.requiredAlly'));
+          return;
+        }
+        try { await allyRefresh(); } catch (err) {}
+      }
       tabNav.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-panel').forEach((p) => {
         p.classList.toggle('active', p.id === 'tab-' + tab);
@@ -382,6 +2490,26 @@ async function init() {
       if (tab === 'music') maybeAutoPlayMusic();  // 首次点开音乐自动播放一次
     });
   }
+
+  // 魔兽常用：二级标签（消延迟 / 拉视野 / 技能CD / 防崩溃）
+  const mhCommonNav = $('mhCommonNav');
+  if (mhCommonNav) {
+    mhCommonNav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.subtab-btn');
+      if (!btn) return;
+      const sub = btn.dataset.subtab;
+      mhCommonNav.querySelectorAll('.subtab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('#tab-mhcommon .subtab-panel').forEach((p) => {
+        p.classList.toggle('active', p.id === 'tab-' + sub);
+      });
+    });
+  }
+  initAllyUltUI();
+  initSecurityWarningUI();
+  initMeritCredentialUI();
+  initMeritShopUI();
+  initColorPickerUI();
+  initMedalShowcaseUI();
 
   // 插件开关（消延迟/技能CD/防崩溃/拉视野）：与显蓝一致的标题行开关体验
   const pluginSwitchLabels = { mhcd: '消延迟', skillcd: '技能CD', anticrash: '防崩溃', camera: '拉视野' };
@@ -463,32 +2591,47 @@ async function init() {
     hbEnable.disabled = true;
     const orig = hbEnable.textContent;
     hbEnable.textContent = '正在处理…';
+    let succeeded = false;
     try {
       const r = await api.enablePlugin('healthbar');
-      if (r && r.ok) {
+      // 必须后端确认真正写入成功（r.enabled=true）才算成功，避免“提示已开启但状态仍是未开启”并误进冷却
+      if (r && r.ok && r.enabled !== false) {
         showToast('血条优化已开启');
+        succeeded = true;
         try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
       } else {
-        showToast((r && r.error) || '操作失败');
+        showToast((r && r.error) || '血条优化未能开启，请检查魔兽目录是否可写');
       }
     } catch (e) { showToast('操作失败'); }
     if (hbEnable.textContent === '正在处理…') hbEnable.textContent = orig;
-    startCooldown('healthbar', hbBtns, restoreHbText);
+    if (succeeded) {
+      startCooldown('healthbar', hbBtns, restoreHbText);
+    } else {
+      restoreHbText();
+      hbBtns.forEach((b) => { b.disabled = false; delete b.dataset.cooling; });
+    }
   });
   if (hbRemove) hbRemove.addEventListener('click', async () => {
     const left = cooldownLeft('healthbar');
     if (left > 0) { showToast(`为了魔兽争霸3稳定运行，请 ${left} 秒后再操作`); return; }
     hbRemove.disabled = true;
+    let succeeded = false;
     try {
       const r = await api.removePlugin('healthbar');
-      if (r && r.ok) {
+      if (r && r.ok && r.enabled !== true) {
         showToast('血条优化已关闭');
+        succeeded = true;
         try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
       } else {
-        showToast((r && r.error) || '操作失败');
+        showToast((r && r.error) || '血条优化未能关闭，请重试');
       }
     } catch (e) { showToast('操作失败'); }
-    startCooldown('healthbar', hbBtns, restoreHbText);
+    if (succeeded) {
+      startCooldown('healthbar', hbBtns, restoreHbText);
+    } else {
+      restoreHbText();
+      hbBtns.forEach((b) => { b.disabled = false; delete b.dataset.cooling; });
+    }
   });
 
   // 恢复配置
@@ -595,7 +2738,7 @@ async function init() {
         const next = !cur;
         const r = await api.setManaEnabled(next);
         if (r && r.ok) {
-          showToast(next ? '显蓝已开启' : '显蓝已关闭');
+          showToast(next ? '显蓝已开启' : ((r && r.needRestart) ? '显蓝已关闭，请退出并重新启动魔兽争霸3后生效' : '显蓝已关闭'));
           try { const s = await api.getStatus(); if (s) renderStatus(s); } catch (e) {}
         } else {
           showToast(r && r.error ? r.error : '设置失败');
@@ -622,7 +2765,7 @@ async function init() {
       hpSwitch.style.pointerEvents = 'none';
       try {
         const cfg = await api.getConfig();
-        const cur = !(cfg && cfg.hpEnabled === false);
+        const cur = cfg && cfg.hpEnabled === true;
         const next = !cur;
         const r = await api.setHpEnabled(next);
         if (r && r.ok) {
@@ -643,7 +2786,7 @@ async function init() {
     });
   }
 
-  // 显蓝冲突检测按钮：默认关闭；开启前先提示用户影响
+  // 显蓝冲突检测按钮：默认开启；开启前先提示用户影响
   const conflictBtn = $('manaConflictBtn');
   if (conflictBtn) {
     let conflictBusy = false;
@@ -653,7 +2796,7 @@ async function init() {
       conflictBtn.style.pointerEvents = 'none';
       try {
         const cfg = await api.getConfig();
-        const cur = !!(cfg && cfg.manaConflictAutoClose === true);
+        const cur = !(cfg && cfg.manaConflictAutoClose === false);
         const next = !cur;
         if (next) {
           const ok = await confirmManaConflictEnable();
@@ -697,11 +2840,11 @@ async function init() {
   initLiveRecommend();
   initVideoList();
   initBrandLink();
+  initAuthorSocials();
   initKeybindTutorial();
   initKeybindContextMenu();
   initRecord();
   initContributeCard();
-  initSettingsReset();
   initSettings();
   initMusic();
   initAi();
@@ -712,10 +2855,11 @@ async function init() {
   initTrash();
   initKeybind();
   initTimer();
+  initExtraHotkeys();
   initBackToTop();
   checkForceUpdateOnStartup();
-  // 启动缓冲：至少显示 600ms 后淡出，避免一闪而过
-  setTimeout(hideBootSplash, Math.max(0, 600 - (Date.now() - BOOT_START)));
+  // 启动缓冲：至少显示 250ms 后淡出，避免一闪而过，同时缩短启动等待
+  setTimeout(hideBootSplash, Math.max(0, 250 - (Date.now() - BOOT_START)));
 }
 
 // ===== 设置中心（V6.0.1 新增） =====
@@ -1127,7 +3271,7 @@ for (const [code, label] of Object.entries(DELAY_CODE_TO_LABEL)) {
 const MOUSE_CODE_TO_LABEL = { '-10': '鼠标右键', '-11': '鼠标左键' };
 const MOUSE_LABEL_TO_CODE = {
   '鼠标右键': '-10', '右键': '-10', '单击鼠标右键': '-10', '单击右键': '-10', 'rbutton': '-10', 'rightbutton': '-10', 'rmb': '-10', '右': '-10',
-  '鼠标左键': '-11', '左键': '-11', '单击鼠标左键': '-11', '单击左键': '-11', 'lbutton': '-11', 'leftbutton': '-11', 'lmb': '-11', '左': '-11'
+  '鼠标左键': '-11', '左键': '-11', '单击鼠标左键': '-11', '单击左键': '-11', 'lbutton': '-11', 'leftbutton': '-11', 'lmb': '-11', 'leftclick': '-11', '左': '-11'
 };
 function vkName(vk) { return VK_NAMES[vk] || ('#' + vk); }
 
@@ -1456,10 +3600,10 @@ async function initKeybind() {
   }
   const chat = $('keybindChatSwitch');
   if (chat) {
-    chat.setAttribute('aria-checked', String(keybindState.chatSafe !== false));
-    chat.classList.toggle('on', keybindState.chatSafe !== false);
+    chat.setAttribute('aria-checked', String(keybindState.chatSafe === true));
+    chat.classList.toggle('on', keybindState.chatSafe === true);
     chat.addEventListener('click', () => {
-      keybindState.chatSafe = !(keybindState.chatSafe !== false);
+      keybindState.chatSafe = !(keybindState.chatSafe === true);
       chat.setAttribute('aria-checked', String(keybindState.chatSafe));
       chat.classList.toggle('on', keybindState.chatSafe);
       autoApplyKeybind(true, keybindState.chatSafe ? '聊天保护已开启' : '聊天保护已关闭');
@@ -1482,7 +3626,7 @@ async function initKeybind() {
   const denyCopyBtn = $('denyTemplateCopyBtn');
   if (denyCopyBtn) denyCopyBtn.addEventListener('click', async () => {
     const tpl = $('denyTemplateText');
-    const text = tpl ? tpl.textContent.trim() : 'A+200ms+鼠标左键+200ms+200ms+200ms';
+    const text = tpl ? tpl.textContent.trim() : 'A+200ms+LeftClick+200ms+200ms+200ms';
     try {
       const r = await api.copyText(text);
       showToast(r && r.ok === false ? '复制失败' : '已复制一键反补模板');
@@ -1912,10 +4056,50 @@ async function initKeybind() {
     showToast('已恢复当前方案默认');
     autoApplyKeybind(true);
   });
-}
 
-// ===== 魔兽计时器 =====
-let timerState = { enabled: false, mod: 1, key: 80 }; // 默认 Alt+P
+  // 一键恢复默认改键方案：将全部游戏目录的 60 套方案恢复为出厂默认，不影响其它设置
+  const resetAllBtn = $('keybindResetAllBtn');
+  if (resetAllBtn) resetAllBtn.addEventListener('click', async () => {
+    const msg = window.__t ? window.__t('keybind.resetAllConfirm') : '确定要一键恢复默认改键方案吗？\n\n将把全部游戏目录的改键方案恢复为出厂默认，自己新建的游戏目录和自定义映射会被清除；其它设置不受影响。';
+    const ok = await api.confirmDialog(msg);
+    if (!ok || !ok.ok) return;
+    resetAllBtn.disabled = true;
+    try {
+      const r = await api.resetKeybindSchemes();
+      if (!r || !r.ok) { showToast(r && r.error ? r.error : '恢复默认改键方案失败'); return; }
+      keybindState = r.keybind || keybindState;
+      keybindState = ensureKeybindUiState();
+      if (typeof keybindState.switchMod !== 'number') keybindState.switchMod = 1;
+      if (typeof keybindState.switchKey !== 'number') keybindState.switchKey = 117;
+      const sw = $('keybindSwitch');
+      if (sw) {
+        sw.setAttribute('aria-checked', String(!!keybindState.enabled));
+        sw.classList.toggle('on', !!keybindState.enabled);
+      }
+      const chat = $('keybindChatSwitch');
+      if (chat) {
+        chat.setAttribute('aria-checked', String(keybindState.chatSafe === true));
+        chat.classList.toggle('on', keybindState.chatSafe === true);
+      }
+      renderKeybindGroupOptions();
+      renderKeybindSchemeOptions();
+      renderKeybindMaps();
+      renderKeybindStatus();
+      g_lastManualSwitch = Date.now();
+      const ar = await api.applyKeybind();
+      if (ar && ar.ok) showToast(window.__t ? window.__t('keybind.resetAllDone') : '已恢复默认改键方案');
+      else showToast(ar && ar.error ? ar.error : '改键程序启动失败');
+    } catch (e) {
+      showToast('恢复默认改键方案失败');
+    } finally {
+      resetAllBtn.disabled = false;
+    }
+  });
+}
+let timerState = { enabled: false, mod: 1, key: 80 };
+let cameraHotkeyState = { out: { mod: 1, key: 39 }, in: { mod: 1, key: 37 } };
+let recordHotkeyState = { start: { mod: 1, key: 82 }, stop: { mod: 1, key: 84 } }; // 默认 Alt+P
+let activeHotkeyCapture = null; // 当前正在录入的快捷键（用于拦截系统全局热键并提示冲突）
 
 function hotkeyName(mod, key) {
   let s = '';
@@ -1926,7 +4110,32 @@ function hotkeyName(mod, key) {
   return s;
 }
 
-// 全局热键冲突检测：改键切换方案 / 计时器 / 音乐暂停三者不能重复
+// 解析「Ctrl+Alt+F8」这种热键字符串为 { mod, key }
+function parseHotkeyLabelStr(label) {
+  const s = String(label || '').trim().toUpperCase();
+  if (!s) return null;
+  const parts = s.split('+').map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const keyTok = parts.pop();
+  let mod = 0;
+  for (const p of parts) {
+    if (p === 'CTRL' || p === 'CONTROL') mod |= 2;
+    else if (p === 'ALT') mod |= 1;
+    else if (p === 'SHIFT') mod |= 4;
+    else return null;
+  }
+  let key = 0;
+  const mF = /^F([1-9]|1[0-2])$/.exec(keyTok);
+  if (mF) key = 111 + parseInt(mF[1], 10);
+  else if (keyTok.length === 1 && /[A-Z0-9]/.test(keyTok)) key = keyTok.charCodeAt(0);
+  else {
+    const fixed = { INSERT: 45, DELETE: 46, HOME: 36, END: 35, PAGEUP: 33, PAGEDOWN: 34, PGUP: 33, PGDN: 34 };
+    key = fixed[keyTok] || 0;
+  }
+  return key ? { mod, key } : null;
+}
+
+// 全局热键冲突检测：改键切换方案 / 计时器 / 音乐暂停 / 队友大招面板 不能重复
 function describeHotkeyConflict(mod, key, selfKind) {
   const m = Number(mod), k = Number(key);
   const list = [];
@@ -1942,9 +4151,21 @@ function describeHotkeyConflict(mod, key, selfKind) {
     const mh = (typeof musicHotkeyState !== 'undefined' && musicHotkeyState) ? musicHotkeyState : { mod: 1, key: 77 };
     list.push({ name: '音乐暂停/继续', mod: mh.mod, key: mh.key });
   }
+  if (selfKind !== 'ally' && allyCurrent && allyCurrent.config && allyCurrent.config.hotkey) {
+    const ah = parseHotkeyLabelStr(allyCurrent.config.hotkey);
+    if (ah) list.push({ name: '队友大招面板', mod: ah.mod, key: ah.key });
+  }
+  const ch = cameraHotkeyState || { out: { mod: 1, key: 39 }, in: { mod: 1, key: 37 } };
+  if (selfKind !== 'cameraOut') list.push({ name: '拉视野·拉远', mod: ch.out.mod, key: ch.out.key });
+  if (selfKind !== 'cameraIn') list.push({ name: '拉视野·拉近', mod: ch.in.mod, key: ch.in.key });
+  const rh = recordHotkeyState || { start: { mod: 1, key: 82 }, stop: { mod: 1, key: 84 } };
+  if (selfKind !== 'recordStart') list.push({ name: '开始录制', mod: rh.start.mod, key: rh.start.key });
+  if (selfKind !== 'recordStop') list.push({ name: '停止录制', mod: rh.stop.mod, key: rh.stop.key });
   for (const e of list) {
     if (Number(e.mod) === m && Number(e.key) === k) {
-      return `⚠ 冲突：${hotkeyName(m, k)} 已被「${e.name}」占用，请换一个组合键`;
+      const msg = '⚠ 冲突：' + hotkeyName(m, k) + ' 已被「' + e.name + '」占用，请换一个组合键';
+      try { showToast(msg); } catch (err) {}
+      return msg;
     }
   }
   return '';
@@ -1966,13 +4187,24 @@ async function initTimer() {
   render();
 
   const applyTimer = async (tip) => {
+    const prevEnabled = !timerState.enabled;
     try {
       const r = await api.setTimer(timerState);
       if (r && r.ok === false) {
+        // 设置失败（例如热键冲突）：把开关拨回去，不能只亮灯不生效
+        timerState.enabled = prevEnabled;
+        render();
         if (tip) showToast(r.error || '设置失败');
         return r;
       }
-      await api.applyKeybind();
+      // 计时器走独立进程 war3timer.exe，不再调用 applyKeybind 重启改键组件
+      const tr = await api.applyTimer();
+      if (tr && tr.ok === false) {
+        timerState.enabled = prevEnabled;
+        render();
+        if (tip) showToast(tr.error || '计时器启动失败');
+        return tr;
+      }
       if (tip) showToast(timerState.enabled ? '计时器已开启' : '计时器已关闭');
       return r;
     } catch (e) { return null; }
@@ -2037,6 +4269,108 @@ async function initTimer() {
     if (hint) hint.textContent = '已恢复默认 Alt+P';
     applyTimer(true);
   });
+}
+
+// ===== 拉视野 / 录制快捷键（统一捕获与防重复）=====
+async function initExtraHotkeys() {
+  try {
+    const r = await api.getCameraHotkeys();
+    if (r && r.ok && r.hotkeys) cameraHotkeyState = { out: r.hotkeys.out, in: r.hotkeys.in };
+  } catch (e) {}
+  try {
+    const r = await api.getRecordHotkeys();
+    if (r && r.ok && r.hotkeys) recordHotkeyState = { start: r.hotkeys.start, stop: r.hotkeys.stop };
+  } catch (e) {}
+
+  const bindOne = (opt) => {
+    const btn = $(opt.btnId);
+    const hint = $(opt.hintId);
+    const resetBtn = $(opt.resetId);
+    if (!btn) return;
+    let capturing = false;
+    const cur = () => opt.get();
+    const render = () => { const h = cur(); btn.textContent = hotkeyName(h.mod, h.key); };
+    const save = async (hk, msg) => {
+      const prev = { ...cur() };
+      opt.set(hk);
+      render();
+      let r = null;
+      try { r = await opt.save(hk); } catch (e) { r = { ok: false, error: '设置失败' }; }
+      if (r && r.ok === false) {
+        opt.set(prev);
+        render();
+        const err = r.error || '设置失败';
+        if (hint) hint.textContent = '⚠ ' + err;
+        showToast(err);
+        return;
+      }
+      if (hint) hint.textContent = '已设置为 ' + hotkeyName(hk.mod, hk.key);
+      if (msg) showToast(msg + ' ' + hotkeyName(hk.mod, hk.key));
+    };
+    btn.addEventListener('click', () => {
+      capturing = true;
+      btn.textContent = '请按组合键…';
+      if (hint) hint.textContent = '按下你的组合键（如 Alt+F8），Esc 取消';
+      activeHotkeyCapture = { cancel: (msg) => { capturing = false; activeHotkeyCapture = null; render(); if (hint) hint.textContent = msg; showToast(msg); } };
+    });
+    document.addEventListener('keydown', async (e) => {
+      if (!capturing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') { capturing = false; activeHotkeyCapture = null; render(); if (hint) hint.textContent = '已取消'; return; }
+      if ([16, 17, 18, 91, 92].indexOf(e.keyCode) >= 0) return;
+      const mod = (e.ctrlKey ? 2 : 0) | (e.altKey ? 1 : 0) | (e.shiftKey ? 4 : 0);
+      const key = e.keyCode;
+      const conflict = describeHotkeyConflict(mod, key, opt.kind);
+      if (conflict) { capturing = false; activeHotkeyCapture = null; render(); if (hint) hint.textContent = conflict; return; }
+      if (mod === 0 && !(key >= 112 && key <= 123)) {
+        if (hint) hint.textContent = '请使用组合键（Ctrl/Alt/Shift+键）或功能键 F1-F12';
+        return;
+      }
+      capturing = false; activeHotkeyCapture = null;
+      await save({ mod, key }, opt.toast);
+    });
+    if (resetBtn) resetBtn.addEventListener('click', async () => {
+      capturing = false; activeHotkeyCapture = null;
+      await save({ ...opt.def }, '已恢复默认');
+    });
+    render();
+  };
+
+  bindOne({
+    btnId: 'cameraOutHotkeyBtn', resetId: 'cameraOutHotkeyResetBtn', hintId: 'cameraOutHotkeyHint', kind: 'cameraOut',
+    get: () => cameraHotkeyState.out, set: (hk) => { cameraHotkeyState.out = hk; }, def: { mod: 1, key: 39 },
+    save: (hk) => api.setCameraHotkey('out', hk), toast: '拉远视野快捷键已设置为',
+  });
+  bindOne({
+    btnId: 'cameraInHotkeyBtn', resetId: 'cameraInHotkeyResetBtn', hintId: 'cameraInHotkeyHint', kind: 'cameraIn',
+    get: () => cameraHotkeyState.in, set: (hk) => { cameraHotkeyState.in = hk; }, def: { mod: 1, key: 37 },
+    save: (hk) => api.setCameraHotkey('in', hk), toast: '拉近视野快捷键已设置为',
+  });
+  bindOne({
+    btnId: 'recordStartHotkeyBtn', resetId: 'recordStartHotkeyResetBtn', hintId: 'recordStartHotkeyHint', kind: 'recordStart',
+    get: () => recordHotkeyState.start, set: (hk) => { recordHotkeyState.start = hk; }, def: { mod: 1, key: 82 },
+    save: (hk) => api.setRecordHotkey('start', hk), toast: '开始录制快捷键已设置为',
+  });
+  bindOne({
+    btnId: 'recordStopHotkeyBtn', resetId: 'recordStopHotkeyResetBtn', hintId: 'recordStopHotkeyHint', kind: 'recordStop',
+    get: () => recordHotkeyState.stop, set: (hk) => { recordHotkeyState.stop = hk; }, def: { mod: 1, key: 84 },
+    save: (hk) => api.setRecordHotkey('stop', hk), toast: '停止录制快捷键已设置为',
+  });
+  if (typeof api.onRecordHotkey === 'function') {
+    api.onRecordHotkey((action) => {
+      // 正在录入快捷键时，系统全局热键会先被拦截；此时立即提示冲突并禁止录入、阻止触发原功能
+      if (activeHotkeyCapture && typeof activeHotkeyCapture.cancel === 'function') {
+        const hk = action === 'stop' ? recordHotkeyState.stop : recordHotkeyState.start;
+        const name = action === 'stop' ? '停止录制' : '开始录制';
+        const msg = '⚠ 冲突：' + hotkeyName(hk.mod, hk.key) + ' 已被「' + name + '」占用，请换一个组合键';
+        activeHotkeyCapture.cancel(msg);
+        return;
+      }
+      const btn = $(action === 'stop' ? 'recordStopBtn' : 'recordStartBtn');
+      if (btn && !btn.disabled) btn.click();
+    });
+  }
 }
 
 // ===== 直播间回收站 =====
@@ -2109,16 +4443,21 @@ function initTrash() {
 }
 
 // ===== 单机AI =====
-async function refreshAiInfo() {
+async function refreshAiInfo(force) {
   try {
     const info = await api.getAiInfo();
     if (!info || !info.ok) return;
     const inp = $('war3ExeInput');
-    if (inp && document.activeElement !== inp) inp.value = info.war3ExePath || '';
+    if (inp && (force === true || document.activeElement !== inp)) inp.value = info.war3ExePath || '';
     const pathInfo = $('aiPathInfo');
     if (pathInfo) {
-      if (info.war3ExePath) pathInfo.textContent = '当前：' + info.war3ExePath;
-      else if (info.war3Dirs && info.war3Dirs.length) pathInfo.textContent = '已识别魔兽目录：' + info.war3Dirs[0];
+      pathInfo.textContent = '';
+      const appendLabelValue = (label, value) => {
+        const l = document.createElement('span'); l.textContent = label; pathInfo.appendChild(l);
+        const v = document.createElement('span'); v.textContent = String(value); pathInfo.appendChild(v);
+      };
+      if (info.war3ExePath) appendLabelValue('当前：', info.war3ExePath);
+      else if (info.war3Dirs && info.war3Dirs.length) appendLabelValue('已识别魔兽目录：', info.war3Dirs[0]);
       else pathInfo.textContent = '尚未识别魔兽目录，请点「浏览」选择 war3.exe';
     }
     const toolsInfo = $('aiToolsInfo');
@@ -2146,20 +4485,53 @@ function initAi() {
   });
 
   const autoBtn = $('war3ExeAutoBtn');
-  if (autoBtn) autoBtn.addEventListener('click', async () => {
-    autoBtn.disabled = true;
-    const orig = autoBtn.textContent;
-    autoBtn.textContent = '搜索中…';
-    let r = null;
-    try { r = await api.autoDetectWar3(); } catch (e) {}
-    autoBtn.disabled = false;
-    autoBtn.textContent = orig;
-    if (r && r.ok) {
-      const n = r.foundCount || 1;
-      showToast(n > 1 ? `已自动搜索到魔兽（共发现 ${n} 个，已选最优）` : '已自动搜索到魔兽');
-      refreshAiInfo();
-    } else showToast((r && r.error) || '未找到魔兽');
-  });
+  if (autoBtn) {
+    const AI_SEARCH_COOLDOWN_MS = 30000;
+    let aiSearchBusy = false;
+    let aiSearchCoolUntil = 0;
+    let aiSearchTimer = null;
+    const aiSearchIdleText = () => (window.__t ? window.__t('ai.autoDetect') : '自动搜索');
+    const renderAiSearchCooldown = () => {
+      if (aiSearchBusy) return;
+      const leftMs = aiSearchCoolUntil - Date.now();
+      if (leftMs > 0) {
+        autoBtn.disabled = true;
+        autoBtn.classList.add('cooling');
+        autoBtn.textContent = '自动搜索（' + Math.ceil(leftMs / 1000) + 's）';
+        if (!aiSearchTimer) aiSearchTimer = setInterval(renderAiSearchCooldown, 500);
+      } else {
+        if (aiSearchTimer) { clearInterval(aiSearchTimer); aiSearchTimer = null; }
+        autoBtn.disabled = false;
+        autoBtn.classList.remove('cooling');
+        autoBtn.textContent = aiSearchIdleText();
+      }
+    };
+    autoBtn.addEventListener('click', async () => {
+      if (aiSearchBusy || Date.now() < aiSearchCoolUntil) return;
+      aiSearchBusy = true;
+      aiSearchCoolUntil = Date.now() + AI_SEARCH_COOLDOWN_MS;
+      autoBtn.disabled = true;
+      autoBtn.classList.add('cooling');
+      autoBtn.textContent = '搜索中…';
+      let r = null;
+      try { r = await api.autoDetectWar3(); } catch (e) {}
+      if (r && r.cooldown && r.remainingMs) {
+        aiSearchCoolUntil = Math.max(aiSearchCoolUntil, Date.now() + Number(r.remainingMs || 0));
+      }
+      if (r && r.ok) {
+        // 立即回填主进程实际写入的路径，不等待后续刷新，避免自动搜索后输入框仍是旧路径
+        const inpEl = $('war3ExeInput');
+        if (inpEl && r.war3ExePath) inpEl.value = r.war3ExePath;
+        try { await refreshAiInfo(true); } catch (e) {}
+        const n = r.foundCount || 1;
+        showToast(n > 1 ? `已自动搜索到魔兽（共发现 ${n} 个，已选最优）` : '已自动搜索到魔兽');
+      } else if (!(r && r.cooldown)) {
+        showToast((r && r.error) || '未找到魔兽');
+      }
+      aiSearchBusy = false;
+      renderAiSearchCooldown();
+    });
+  }
 
   const fixBtn = $('aiFixBtn');
   if (fixBtn) fixBtn.addEventListener('click', async () => {
@@ -2188,18 +4560,22 @@ function initAi() {
     if (!r || !r.ok) showToast((r && r.error) || '未找到分辨率设置工具');
   });
 
-  const launchBtn = $('aiLaunchBtn');
-  if (launchBtn) launchBtn.addEventListener('click', async () => {
-    launchBtn.disabled = true;
-    const orig = launchBtn.textContent;
-    launchBtn.textContent = '启动中…';
-    let r = null;
-    try { r = await api.launchWar3(); } catch (e) {}
-    launchBtn.disabled = false;
-    launchBtn.textContent = orig;
-    if (r && r.ok) showToast('已启动魔兽争霸3');
-    else showToast((r && r.error) || '启动失败，请先设置路径');
-  });
+  const bindLaunchWar3 = (btn, options, okMsg) => {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const orig = btn.textContent;
+      btn.textContent = '启动中…';
+      let r = null;
+      try { r = await api.launchWar3(options); } catch (e) {}
+      btn.disabled = false;
+      btn.textContent = orig;
+      if (r && r.ok) showToast(okMsg);
+      else showToast((r && r.error) || '启动失败，请先设置路径');
+    });
+  };
+  bindLaunchWar3($('aiLaunchBtn'), { auto: true }, '已启动魔兽争霸3，正在进入选择地图');
+  bindLaunchWar3($('aiLaunchOnlyBtn'), { auto: false }, '已启动魔兽争霸3');
 
   const mapsBtn = $('aiMapsBtn');
   if (mapsBtn) mapsBtn.addEventListener('click', async () => {
@@ -2222,14 +4598,17 @@ function initAi() {
 function initBackToTop() {
   const btn = $('backToTopBtn');
   if (!btn) return;
+  const scroller = $('contentScroll');
+  const target = scroller || document.documentElement;
   btn.addEventListener('click', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   const toggle = () => {
-    const y = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+    const y = scroller ? scroller.scrollTop : (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0);
     btn.classList.toggle('show', y > 300);
   };
-  window.addEventListener('scroll', toggle, { passive: true });
+  target.addEventListener('scroll', toggle, { passive: true });
   toggle();
 }
 
@@ -2305,7 +4684,63 @@ async function persistTabOrder(order) {
 }
 
 // 顶部品牌"天光云影解说"点击直达抖音主页
-const AUTHOR_DOUYIN_HOME = 'https://www.douyin.com/user/MS4wLjABAAAAenYFGWUV-2KRnrLetaRyg5VJLqnyJ927JkjJalOVOQXSAp9V_168Z-gKhCm9Kdr2?from_tab_name=main&vid=7713175581127191985';
+const AUTHOR_DOUYIN_HOME = 'https://www.douyin.com/user/MS4wLjABAAAAenYFGWUV-2KRnrLetaRyg5VJLqnyJ927JkjJalOVOQXSAp9V_168Z-gKhCm9Kdr2?from_tab_name=main&vid=7719761819685883171';
+// V6.0.54：页脚本人主页（点击直达 / 复制链接；微信无网页主页，点击复制微信号）
+const AUTHOR_SOCIALS = {
+  github: { label: 'GitHub', url: 'https://github.com/tianyunjieshuo' },
+  gitee: { label: 'Gitee', url: 'https://gitee.com/tianyunjieshuo' },
+  douyin: { label: '抖音', url: AUTHOR_DOUYIN_HOME },
+  wechat: { label: '微信', wechatId: '天光云影解说' },
+  x: { label: 'X', url: 'https://x.com/tianguangyun' },
+};
+
+function initAuthorSocials() {
+  const root = $('authorSocials');
+  if (!root) return;
+  const openLocks = {};
+  const copyValue = async (key) => {
+    const info = AUTHOR_SOCIALS[key];
+    if (!info) return false;
+    const text = info.wechatId || info.url || '';
+    if (!text) return false;
+    try {
+      const r = await api.copyText(text);
+      const ok = !(r && r.ok === false);
+      showToast(ok ? (info.wechatId ? '已复制微信号：' + info.wechatId : '已复制 ' + info.label + ' 主页链接') : '复制失败');
+      return ok;
+    } catch (err) {
+      showToast('复制失败');
+      return false;
+    }
+  };
+  root.addEventListener('click', async (e) => {
+    const openBtn = e.target.closest('[data-author-open]');
+    if (openBtn) {
+      e.preventDefault();
+      const key = openBtn.getAttribute('data-author-open');
+      const info = AUTHOR_SOCIALS[key];
+      if (!info) return;
+      if (info.wechatId) {
+        await copyValue('wechat');
+        return;
+      }
+      if (openLocks[key]) return;
+      openLocks[key] = true;
+      try {
+        if (api.openExternal) await api.openExternal(info.url);
+      } catch (err) {
+        showToast('打开失败，请点“复制”后自行打开');
+      }
+      setTimeout(() => { openLocks[key] = false; }, 3000);
+      return;
+    }
+    const copyBtn = e.target.closest('[data-author-copy]');
+    if (copyBtn) {
+      e.preventDefault();
+      await copyValue(copyBtn.getAttribute('data-author-copy'));
+    }
+  });
+}
 function initBrandLink() {
   const link = $('brandDouyinLink');
   if (!link) return;
@@ -2443,7 +4878,7 @@ function initResources() {
       return;
     }
 
-    // 录制教程时隐藏整行（最新版下载 / 统一下载）
+    // 隐藏整行（最新版下载 / 统一下载）
     const hideEntryBtn = e.target.closest('[data-hide-entry]');
     if (hideEntryBtn) {
       e.preventDefault();
@@ -2451,7 +4886,7 @@ function initResources() {
       if (!card) return;
       const hidden = card.classList.toggle('hide-entry');
       hideEntryBtn.textContent = hidden ? '显示' : '隐藏';
-      hideEntryBtn.title = hidden ? '显示这一行' : '录制教程时隐藏这一行';
+      hideEntryBtn.title = hidden ? '显示这一行' : '隐藏这一行';
       return;
     }
 
@@ -2486,7 +4921,7 @@ function isCategoryUnlocked(type, cat) {
 
 // 通用解锁：弹密码框，校验通过后临时解锁 10 秒，返回是否成功
 async function tryUnlockCategory(type, cat) {
-  const pwd = await promptText('解锁分类「' + cat + '」', '请输入密码（忘记密码可联系作者微信 zhensan688）', '', { isPassword: true });
+  const pwd = await promptText('解锁分类「' + cat + '」', '请输入密码（忘记密码可联系我微信 zhensan688）', '', { isPassword: true });
   if (pwd === null) return false;
   const r = await api.verifyCategoryPassword(type, cat, pwd);
   if (r && r.match) {
@@ -2545,7 +4980,7 @@ function manageCategories(type, title) {
             <input type="text" class="live-input modal-input" placeholder="新分类名称">
             <button class="btn btn-primary modal-add-btn" type="button">新建分类</button>
           </div>
-          <div class="muted" style="font-size:12px;margin-top:8px;">🔒 上锁分类的条目不会在列表显示，输入密码（或超级密码）可临时查看 10 秒，超时自动重新上锁。忘记密码可联系作者微信 zhensan688。</div>
+          <div class="muted" style="font-size:12px;margin-top:8px;">🔒 上锁分类的条目不会在列表显示，输入密码（或超级密码）可临时查看 10 秒，超时自动重新上锁。忘记密码可联系我微信 zhensan688。</div>
         </div>
         <div class="modal-actions"><button class="btn-mini modal-cancel" type="button">关闭</button></div>
       </div>
@@ -3068,7 +5503,7 @@ function formatViewers(n) {
   return String(n);
 }
 
-// 魔兽视频作者
+// 魔兽视频博主
 function initVideoList() {
   const addBtn = $('videoAddBtn');
   const nameInput = $('videoNameInput');
@@ -3120,9 +5555,9 @@ function initVideoList() {
         openLink.textContent = '查看主页';
       }, 10000);
     });
-    // 重命名作者
+    // 重命名博主
     item.querySelector('.live-item-rename').addEventListener('click', async () => {
-      const nm = await promptText('重命名作者', '输入新的作者名', a.name);
+      const nm = await promptText('重命名博主', '输入新的博主名', a.name);
       if (nm === null || !nm.trim()) return;
       const r = await api.renameVideoAuthor(a.id, nm.trim());
       if (r && r.ok) { showToast('已重命名'); await refreshAuthors(); }
@@ -3130,7 +5565,7 @@ function initVideoList() {
     });
     item.querySelector('.live-item-del').addEventListener('click', async () => {
       await api.removeVideoAuthor(a.id);
-      showToast('已删除作者');
+      showToast('已删除博主');
       await refreshAuthors();
     });
     listEl.appendChild(item);
@@ -3138,7 +5573,7 @@ function initVideoList() {
 
   const renderList = (authors) => {
     if (!authors || authors.length === 0) {
-      listEl.innerHTML = '<div class="live-empty muted">还没有添加视频作者，输入作者名和主页链接后点「添加作者」</div>';
+      listEl.innerHTML = '<div class="live-empty muted">还没有添加视频博主，输入博主名和主页链接后点「添加博主」</div>';
       return;
     }
     const selCat = currentCategory();
@@ -3151,7 +5586,7 @@ function initVideoList() {
       return !isLocked || isCategoryUnlocked('video', cat);
     });
     if (visible.length === 0) {
-      listEl.innerHTML = '<div class="live-empty muted">' + (selCat ? '该分类已上锁或没有视频作者' : '当前没有可显示的视频作者') + '</div>';
+      listEl.innerHTML = '<div class="live-empty muted">' + (selCat ? '该分类已上锁或没有视频博主' : '当前没有可显示的视频博主') + '</div>';
       return;
     }
     // 按分类分组
@@ -3189,7 +5624,7 @@ function initVideoList() {
       if (catInfo && catInfo.locked) unlockedCategories.delete('video|' + actualCat);
       nameInput.value = '';
       urlInput.value = '';
-      showToast('已添加作者');
+      showToast('已添加博主');
       await refreshAuthors();
     } else {
       showToast(r && r.error ? r.error : '添加失败');
@@ -3226,7 +5661,7 @@ function initVideoList() {
   // 管理分类
   const mgrBtn = $('manageVideoCategoryBtn');
   if (mgrBtn) mgrBtn.addEventListener('click', async () => {
-    const changed = await manageCategories('video', '视频作者分类');
+    const changed = await manageCategories('video', '视频博主分类');
     if (changed) await refreshAuthors();
   });
 
@@ -3250,6 +5685,28 @@ function showToast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
+// V6.0.35：功勋码兑换成功后的留言卡片，固定展示 10 秒
+let creatorMessageTimer = null;
+function hideCreatorMessage() {
+  clearTimeout(creatorMessageTimer);
+  creatorMessageTimer = null;
+  const box = $('creatorMessage');
+  if (box) box.classList.remove('show');
+}
+function showCreatorMessage(note, durationMs) {
+  const box = $('creatorMessage');
+  const body = $('creatorMessageBody');
+  if (!box || !body) return;
+  body.textContent = String(note == null ? '' : note);
+  box.classList.add('show');
+  clearTimeout(creatorMessageTimer);
+  const ms = Math.max(1000, Number(durationMs) || 10000);
+  creatorMessageTimer = setTimeout(() => {
+    box.classList.remove('show');
+    creatorMessageTimer = null;
+  }, ms);
+}
+
 // 开启「显蓝冲突检测」前的说明弹窗
 function confirmManaConflictEnable() {
   return new Promise((resolve) => {
@@ -3259,7 +5716,8 @@ function confirmManaConflictEnable() {
       <div class="modal-box mana-conflict-box">
         <div class="modal-title">显蓝冲突检测</div>
         <div class="modal-body">
-          <div class="mana-conflict-text">勾选后，你可能无法开启其他显蓝工具，关闭后，恢复正常。</div>
+          <div class="mana-conflict-text" id="manaConflictMainText">勾选后，你可能无法开启其他显蓝工具，关闭后，恢复正常。</div>
+          <div class="mana-conflict-extra" id="manaConflictExtraText">如果平台自带显蓝，请先关闭平台显蓝，再开启本软件显蓝，先关后开。</div>
         </div>
         <div class="modal-actions">
           <button class="btn-mini modal-cancel" type="button">取消</button>
@@ -3268,6 +5726,10 @@ function confirmManaConflictEnable() {
       </div>
     `;
     document.body.appendChild(overlay);
+    const mainEl = overlay.querySelector('#manaConflictMainText');
+    const extraEl = overlay.querySelector('#manaConflictExtraText');
+    if (mainEl) mainEl.textContent = window.__t('mana.conflictMain');
+    if (extraEl) extraEl.textContent = window.__t('mana.conflictExtra');
     let done = false;
     const close = (val) => { if (done) return; done = true; overlay.remove(); resolve(val); };
     overlay.querySelector('.modal-ok').addEventListener('click', () => close(true));
@@ -3712,59 +6174,352 @@ function initContributeCard() {
   }
 }
 
-// ===== 设置与恢复 =====
-function initSettingsReset() {
-  const panel = $('settingsResetPanel');
-  const resetBtn = $('resetSettingsBtn');
-  const factoryBtn = $('factoryResetBtn');
-  const hideBtn = $('hideSettingsResetBtn');
-  if (!panel) return;
+// V6.0.41：软件启动后 5 秒内锁定“队友大招”页签并显示“正在连接中”，5 秒后再恢复可点击
+const ALLY_TAB_STARTUP_LOCK_MS = 5000;
+const ALLY_TAB_STARTUP_UNLOCK_AT = Date.now() + ALLY_TAB_STARTUP_LOCK_MS;
+let allyTabStartupTimer = null;
+function isAllyTabStartupLocked() { return Date.now() < ALLY_TAB_STARTUP_UNLOCK_AT; }
+function syncAllyTabStartupGate() {
+  const btn = document.querySelector('#tabNav .tab-btn[data-tab="allyult"]');
+  if (!btn) return;
+  const locked = isAllyTabStartupLocked();
+  if (locked) {
+    btn.dataset.i18n = 'tab.connecting';
+    btn.textContent = window.__t ? window.__t('tab.connecting') : '正在连接中';
+    btn.disabled = true;
+    btn.classList.add('startup-connecting');
+    btn.setAttribute('aria-disabled', 'true');
+  } else {
+    btn.dataset.i18n = 'tab.allyult';
+    btn.textContent = window.__t ? window.__t('tab.allyult') : '队友大招';
+    btn.disabled = false;
+    btn.classList.remove('startup-connecting');
+    btn.removeAttribute('aria-disabled');
+  }
+}
+function initAllyTabStartupGate() {
+  syncAllyTabStartupGate();
+  if (allyTabStartupTimer) clearTimeout(allyTabStartupTimer);
+  const wait = Math.max(0, ALLY_TAB_STARTUP_UNLOCK_AT - Date.now());
+  allyTabStartupTimer = setTimeout(() => { allyTabStartupTimer = null; syncAllyTabStartupGate(); }, wait);
+}
 
-  // 恢复初始设置（保留视频链接、直播链接与新建的改键方案）
-  if (resetBtn) {
-    resetBtn.addEventListener('click', async () => {
-      const ok = await api.confirmDialog('确定要恢复软件初始设置吗？\n\n以下内容会保留：\n• 魔兽视频标签页里的视频链接\n• 直播监控标签页里的直播链接\n• 改键与计时器里你新建的改键方案');
-      if (!ok || !ok.ok) return;
-      const r = await api.resetSettings();
+/* ===== V6.0.61 更新页 ===== */
+const UPD_LINKS = {
+  github: 'https://github.com/tianyunjieshuo/war3tools/releases/latest',
+  gitee: 'https://gitee.com/tianyunjieshuo/war3tools/releases',
+};
+let updState = { downloadUrl: '', downloadName: '', page: '', latest: '', hasUpdate: false };
+
+function setUpdStatus(text, kind) {
+  const el = $('updStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'upd-status' + (kind ? ' ' + kind : '');
+}
+
+function setUpdButtons(opts) {
+  const dl = $('updDownloadBtn');
+  const pg = $('updPageBtn');
+  if (dl) dl.style.display = opts && opts.download ? 'inline-flex' : 'none';
+  if (pg) pg.style.display = opts && opts.page ? 'inline-flex' : 'none';
+}
+
+function setUpdProxyResult(text, kind) {
+  const el = $('updProxyResult');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'upd-proxy-result' + (kind ? ' ' + kind : '');
+}
+
+// 检测代理是否真的能通（走一次 CONNECT 隧道拉 GitHub 的小文件）
+async function updTestProxy(raw, afterSave) {
+  const v = String(raw || '').trim();
+  if (!v) { setUpdProxyResult(window.__t('updatePage.proxyTestEmpty'), 'err'); return null; }
+  setUpdProxyResult('正在检测代理…', 'busy');
+  let r = null;
+  try { r = await api.updateTestProxy(v); } catch (e) { r = { ok: false, error: e.message || 'fail' }; }
+  if (r && r.ok) {
+    setUpdProxyResult(window.__t('updatePage.proxyTestOk', { ms: r.ms || 0 }), 'ok');
+  } else {
+    const err = r && r.error ? r.error : 'fail';
+    if (err === 'bad-format') setUpdProxyResult(window.__t('updatePage.proxyTestFormat'), 'err');
+    else setUpdProxyResult(window.__t('updatePage.proxyTestBad', { err }), 'err');
+    if (!afterSave) showToast(window.__t('updatePage.proxyTestBad', { err }));
+  }
+  return r;
+}
+
+function setUpdProgress(percent, label) {
+  const wrap = $('updProgressWrap');
+  const fill = $('updProgressFill');
+  const text = $('updProgressText');
+  if (!wrap || !fill || !text) return;
+  if (percent === null) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'flex';
+  const pct = Math.max(0, Math.min(100, Math.round(percent || 0)));
+  fill.style.width = pct + '%';
+  text.textContent = label || pct + '%';
+}
+
+function initUpdatePage() {
+  const cur = $('updCurrent');
+  if (cur) cur.textContent = 'v' + appVersion;
+  const input = $('updProxyInput');
+  try {
+    api.getAppInfo().then((info) => {
+      if (!info) return;
+      if (cur && info.version) cur.textContent = 'v' + info.version;
+      if (typeof info.updateProxy === 'string' && input && !input.value) input.value = info.updateProxy;
+    }).catch(() => {});
+  } catch (e) {}
+
+  const gh = $('updOpenGithub');
+  if (gh) gh.addEventListener('click', () => api.openExternal(UPD_LINKS.github));
+  const gt = $('updOpenGitee');
+  if (gt) gt.addEventListener('click', () => api.openExternal(UPD_LINKS.gitee));
+
+  const save = $('updProxySave');
+  if (save) {
+    save.addEventListener('click', async () => {
+      const v = (input && input.value ? input.value : '').trim();
+      const r = await api.updateSaveProxy(v);
       if (r && r.ok) {
-        showToast('已恢复初始设置（视频链接、直播链接、新建的改键方案已保留）');
-        setTimeout(() => window.location.reload(), 800);
+        showToast(v ? window.__t('updatePage.proxySavedOk', { proxy: v }) : '已清空代理，只用直连');
+        if (v) await updTestProxy(v, true);
       } else {
-        showToast(r && r.error ? r.error : '恢复失败');
+        showToast('保存失败，请重试');
       }
     });
   }
 
-  // 一键恢复最原始预设（清除所有自定义内容）
-  if (factoryBtn) {
-    factoryBtn.addEventListener('click', async () => {
-      const ok = await api.confirmDialog('确定要一键恢复最原始的预设吗？\n\n⚠️ 重要提醒：\n你自己添加的视频链接、直播链接，以及新建的改键方案将全部清除，计时器、音乐、开机自启等所有设置也会恢复到初始状态。\n\n软件将自动重启。');
-      if (!ok || !ok.ok) return;
-      const r = await api.factoryReset();
-      if (r && r.ok) {
-        showToast('已恢复出厂设置，软件正在重启…');
+  // 代理示例：可选中、可一键复制（玩家自己打 http:// 很容易打错）
+  const exampleEl = $('updProxyExample');
+  const copyExample = async () => {
+    const text = exampleEl ? exampleEl.textContent.trim() : 'http://127.0.0.1:7897';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
       } else {
-        showToast(r && r.error ? r.error : '恢复失败');
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
       }
-    });
+      if (input) { input.value = text; input.focus(); input.select(); }
+      showToast(window.__t('updatePage.proxyCopied'));
+    } catch (e) {
+      showToast('复制失败，请手动选中示例文字后按 Ctrl+C');
+    }
+  };
+  const copyBtn = $('updProxyCopy');
+  if (copyBtn) copyBtn.addEventListener('click', copyExample);
+  if (exampleEl) {
+    exampleEl.title = '点击复制';
+    exampleEl.addEventListener('click', copyExample);
   }
 
-  // 隐藏设置与恢复区块（软件运行 30 秒后自动隐藏）
-  if (hideBtn) {
-    let userToggled = false;
-    const applyHidden = (hidden) => {
-      panel.classList.toggle('settings-reset-hidden', hidden);
-      hideBtn.textContent = hidden ? '显示' : '隐藏';
-    };
-    applyHidden(false);
-    hideBtn.addEventListener('click', () => {
-      userToggled = true;
-      const hidden = !panel.classList.contains('settings-reset-hidden');
-      applyHidden(hidden);
-      showToast(hidden ? '已隐藏设置与恢复' : '已显示设置与恢复');
+  const testBtn = $('updProxyTest');
+  if (testBtn) testBtn.addEventListener('click', async () => {
+    const v = (input && input.value ? input.value : '').trim();
+    if (!v) { setUpdProxyResult(window.__t('updatePage.proxyTestEmpty'), 'err'); return; }
+    await updTestProxy(v, false);
+  });
+
+  const check = $('updCheckBtn');
+  if (check) check.addEventListener('click', updCheckNow);
+  const dl = $('updDownloadBtn');
+  if (dl) dl.addEventListener('click', updDownloadNow);
+  const pg = $('updPageBtn');
+  if (pg) {
+    pg.addEventListener('click', () => {
+      if (updState.page) api.openExternal(updState.page);
     });
-    setTimeout(() => { if (!userToggled) applyHidden(true); }, 30000);
+  }
+  try {
+    api.onUpdateProgress((p) => {
+      if (!p) return;
+      const pct = Math.round(p.percent || 0);
+      const mb = p.total ? `（${(p.received / 1048576).toFixed(1)} / ${(p.total / 1048576).toFixed(1)} MB）` : '';
+      setUpdProgress(pct, pct + '%');
+      setUpdStatus(window.__t('updatePage.dlBusy', { pct }) + mb, 'busy');
+    });
+  } catch (e) {}
+}
+
+async function updCheckNow() {
+  const btn = $('updCheckBtn');
+  if (!btn || btn.disabled) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '正在检查…';
+  setUpdProgress(null);
+  setUpdButtons({});
+  const notes = $('updNotes');
+  if (notes) { notes.style.display = 'none'; notes.textContent = ''; }
+  setUpdStatus('正在直连 Gitee / GitHub 比对版本号…', 'busy');
+  let r = null;
+  try { r = await api.updateCheckFull(); } catch (e) { r = { ok: false, error: e.message }; }
+  btn.disabled = false;
+  btn.textContent = orig;
+
+  if (!r || !r.ok) {
+    const proxyHint = window.__t('updatePage.proxyNeedInput');
+    if (r && r.needProxy) setUpdStatus(proxyHint, 'err');
+    else setUpdStatus('检查失败：' + ((r && r.error) || '网络异常') + '。' + proxyHint, 'err');
+    return;
+  }
+
+  const srcText = (r.sources || [])
+    .map((s) => `${s.label} ${s.version || '-'}${s.via === 'proxy' ? '（走代理）' : ''}`)
+    .join(' / ');
+  void srcText; // 只留给排查用，界面不再展示各源版本
+  updState.latest = r.latest || '';
+  updState.hasUpdate = !!r.hasUpdate;
+  updState.page = r.page || '';
+  updState.downloadUrl = r.downloadUrl || '';
+  updState.downloadName = r.downloadName || '';
+
+  if (r.hasUpdate) {
+    setUpdStatus(`发现新版本 V${r.latest}（当前 V${r.current}）`, 'ok');
+    if (notes) {
+      const t = (r.notes || '').trim();
+      notes.textContent = t ? t.slice(0, 2000) : '';
+      notes.style.display = t ? 'block' : 'none';
+    }
+    setUpdButtons({ download: !!r.downloadUrl, page: !r.downloadUrl && !!r.page });
+  } else {
+    setUpdStatus(`已是最新版本 V${r.current}`, 'ok');
+    setUpdButtons({});
+  }
+
+  const ghDirectFailed = (r.errors || []).some((e) => e.source === 'github' && e.via === 'direct');
+  if (ghDirectFailed) {
+    const el = $('updStatus');
+    if (el) {
+      el.textContent += r.proxySet
+        ? '\nGitHub 直连失败，已按你填的代理重试。'
+        : '\nGitHub 直连失败，可能没取到最新版本；填代理后再检查更准。';
+    }
   }
 }
 
+async function updDownloadNow() {
+  if (!updState.downloadUrl) return;
+  const btn = $('updDownloadBtn');
+  if (btn) btn.disabled = true;
+  setUpdProgress(0);
+  setUpdStatus(window.__t('updatePage.dlStart'), 'busy');
+  let r = null;
+  try { r = await api.updateDownload({ url: updState.downloadUrl, name: updState.downloadName }); } catch (e) {
+    r = { ok: false, error: e.message };
+  }
+  if (btn) btn.disabled = false;
+  if (r && r.ok) {
+    setUpdProgress(100);
+    setUpdStatus(window.__t('updatePage.dlDone'), 'ok');
+  } else {
+    setUpdProgress(null);
+    setUpdStatus(window.__t('updatePage.dlFail', { err: (r && r.error) || '未知错误' }), 'err');
+    setUpdButtons({ download: false, page: !!updState.page });
+  }
+}
+
+/* ===== V6.0.61 常见问题页 ===== */
+function renderFaq(keyword) {
+  const list = $('faqList');
+  if (!list) return;
+  const data = Array.isArray(window.FAQ_DATA) ? window.FAQ_DATA : [];
+  const kw = String(keyword || '').trim().toLowerCase();
+  let html = '';
+  let count = 0;
+  for (const cat of data) {
+    const items = (cat.items || []).filter((it) => {
+      if (!kw) return true;
+      return (String(it.q) + String(it.a) + String(cat.category)).toLowerCase().includes(kw);
+    });
+    if (!items.length) continue;
+    html += `<div class="faq-cat">${escapeHtml(cat.category)}</div>`;
+    for (const it of items) {
+      count++;
+      html +=
+        '<div class="faq-item">' +
+        `<div class="faq-q"><span>${escapeHtml(it.q)}</span><span class="faq-arrow">▶</span></div>` +
+        `<div class="faq-a">${escapeHtml(it.a)}</div>` +
+        '</div>';
+    }
+  }
+  list.innerHTML = html || '<div class="faq-empty">没有找到相关问题，换个关键词试试，或者微信找我。</div>';
+  const cnt = $('faqCount');
+  if (cnt) cnt.textContent = count ? '共 ' + count + ' 条' : '';
+  list.querySelectorAll('.faq-q').forEach((el) => {
+    el.addEventListener('click', () => {
+      const item = el.parentElement;
+      if (item) item.classList.toggle('open');
+    });
+  });
+}
+
+function initFaqPage() {
+  renderFaq('');
+  const input = $('faqSearch');
+  if (input) {
+    input.addEventListener('input', () => renderFaq(input.value));
+  }
+}
+
+/* ===== 顶部横幅：检查更新（不弹窗，只在界面显示结果） ===== */
+function setUpdBannerStatus(payload, kind) {
+  const el = $('upgradeUpdStatus');
+  if (!el) return;
+  if (!payload) { el.textContent = ''; el.className = 'upgrade-upd-status'; return; }
+  let text = '';
+  let cls = 'upgrade-upd-status';
+  if (kind === 'loading') {
+    text = window.__t('upgrade.checking');
+    cls += ' is-loading';
+  } else if (!payload.ok) {
+    text = window.__t('upgrade.checkFail');
+    cls += ' is-fail';
+  } else if (payload.hasUpdate) {
+    text = window.__t('upgrade.hasNew', { ver: payload.latest || '' });
+    cls += ' is-new';
+  } else {
+    text = window.__t('upgrade.upToDate', { ver: payload.current || appVersion });
+  }
+  el.textContent = text;
+  el.className = cls;
+  el.title = (payload.sources || []).map((s) => `${s.label} ${s.version || '-'}`).join(' / ');
+}
+
+function initUpdBanner() {
+  const btn = $('upgradeCheckBtn');
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      setUpdBannerStatus({ ok: true }, 'loading');
+      let r = null;
+      try { r = await api.updateCheckSilent(); } catch (e) { r = { ok: false }; }
+      btn.disabled = false;
+      if (!r) { setUpdBannerStatus({ ok: false }); return; }
+      setUpdBannerStatus(r);
+      if (r.hasUpdate) setUpdStatus(`发现新版本 V${r.latest}（当前 V${r.current}），可直接点下面的「检查更新」下载安装。`, 'ok');
+    });
+  }
+  try { api.onUpdateSilentStatus((p) => { if (p) setUpdBannerStatus(p); }); } catch (e) {}
+  // 启动后主进程会自动检查一次，这里先把上次结果填上；刚升级过的那条旧结果不显示（否则会写上一版的版本号）
+  try {
+    api.updateSilentState().then((p) => { if (p && (!p.current || p.current === appVersion)) setUpdBannerStatus(p); }).catch(() => {});
+  } catch (e) {}
+}
+
+initUpdatePage();
+initUpdBanner();
+initFaqPage();
+initAllyTabStartupGate();
 init();

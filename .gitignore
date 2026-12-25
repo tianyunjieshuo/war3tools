@@ -33,6 +33,15 @@ src/assets/warcrafthelper/
 gate-src/
 tools/
 
+# 内部归档与临时副本：不进公开仓库
+docs/
+*.bak
+*.bak-*
+
+# 仓库根目录的历史副本（真正的源码在 src/ 下）
+/main.js
+/renderer.js
+
 # 日志、临时文件、用户配置
 *.log
 *.tmp
@@ -48,3 +57,24 @@ config*.json
 !package-lock.json
 !version.json
 src/assets/hp120.exe
+
+src/assets/*.mix.bak*
+
+# 运行时组件（安装包内提供，公开仓库不放）
+src/assets/tianguangyunying*
+src/assets/*.exe
+src/assets/*.mix
+
+# 主进程框架与授权/账本模块：内含授权管道密钥，绝不公开（安装包内以加固二进制提供）
+src/main.js
+src/lib/merit.js
+src/lib/merit-credential.js
+src/lib/device-ledger.js
+tests/merit.test.js
+tests/merit-credential.test.js
+tests/merit-shop.test.js
+tests/device-ledger.test.js
+tests/v647-merit-machine-bind.test.js
+tests/v648-merit-pass.test.js
+tests/v649-pass-shot-free.test.js
+tests/v650-qr-pass-ui.test.js

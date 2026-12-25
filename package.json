@@ -1,6 +1,6 @@
 {
   "name": "war3tools",
-  "version": "6.0.2",
+  "version": "6.0.85",
   "description": "魔兽工具箱火速版 - 天光云影解说",
   "main": "src/main.js",
   "author": "天光云影解说",
@@ -22,7 +22,34 @@
       "src/**/*",
       "src/assets/.superpass.json",
       "package.json",
-      "!src/csrc/**"
+      "!src/csrc/**",
+      "!src/assets/*.bak*",
+      "!src/assets/tianguangyunying1.exe",
+      "!src/assets/tianguangyunying2.exe",
+      "!src/assets/tianguangyunying3.exe",
+      "!src/assets/tianguangyunying4.exe",
+      "!src/assets/tianguangyunying5.mix",
+      "!src/assets/tianguangyunying6.exe",
+      "!src/assets/tianguangyunying7.mix",
+      "!src/assets/tianguangyunying8.exe",
+      "!src/assets/tianguangyunying9.exe"
+    ],
+    "extraResources": [
+      {
+        "from": "src/assets",
+        "to": "runtime",
+        "filter": [
+          "tianguangyunying1.exe",
+          "tianguangyunying2.exe",
+          "tianguangyunying3.exe",
+          "tianguangyunying4.exe",
+          "tianguangyunying5.mix",
+          "tianguangyunying6.exe",
+          "tianguangyunying7.mix",
+          "tianguangyunying8.exe",
+          "tianguangyunying9.exe"
+        ]
+      }
     ],
     "win": {
       "target": [
