@@ -37,7 +37,7 @@ test('V6.0.41 更新日志删除 V6.0.4 到 V6.0.39 的全部记录', () => {
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);
   }
-  assert.ok(lines.includes('V6.0.88（当前版本）'));
+  assert.ok(lines.includes('V6.0.89（当前版本）'));
   assert.ok(lines.includes('V6.0.41'));
   assert.ok(lines.includes('V6.0.40'));
   for (const old of ['V6.0.3', 'V6.0.2', 'V6.0.1']) assert.ok(lines.includes(old), '应保留 ' + old);

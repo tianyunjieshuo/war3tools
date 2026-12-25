@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('V6.0.88 更新进度条：状态文字带百分比，四语言齐全', () => {
+test('V6.0.89 更新进度条：状态文字带百分比，四语言齐全', () => {
   const i18n = read('src/i18n.js');
   for (const key of ['updatePage.dlStart', 'updatePage.dlBusy', 'updatePage.dlDone', 'updatePage.dlFail']) {
     const n = (i18n.match(new RegExp("'" + key.replace('.', '\\.') + "':", 'g')) || []).length;
@@ -21,7 +21,7 @@ test('V6.0.88 更新进度条：状态文字带百分比，四语言齐全', () 
   assert.ok(r.includes('setUpdProgress(pct, pct + \'%\')'), '进度条百分比要同步');
 });
 
-test('V6.0.88 更新进度条：结构存在且金色渐变，浅色主题单独兜底', () => {
+test('V6.0.89 更新进度条：结构存在且金色渐变，浅色主题单独兜底', () => {
   const html = read('src/index.html');
   assert.ok(html.includes('id="updProgressWrap"'), '缺少进度条容器');
   assert.ok(html.includes('id="updProgressFill"'), '缺少进度条填充');

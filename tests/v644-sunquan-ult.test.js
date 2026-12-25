@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('V6.0.88 孙权按真实学习状态显示，不再强制大招“有”', () => {
+test('V6.0.89 孙权按真实学习状态显示，不再强制大招“有”', () => {
   const src = read('src/csrc/war3ally.c');
   assert.ok(!src.includes('hero_is_sunquan'), '孙权特判必须彻底移除，否则满级没学大招仍会显示“有”');
   assert.ok(!src.includes('wcsstr(h->name, L"孙权")'), '不能再按英雄名字强行改大招状态');
@@ -21,12 +21,12 @@ test('V6.0.88 孙权按真实学习状态显示，不再强制大招“有”', 
 });
 
 test('V6.0.56 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.88');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.88');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.88');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.88'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.89');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.89');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.89');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.89'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.88（当前版本）'));
+  assert.ok(cl.includes('V6.0.89（当前版本）'));
   assert.ok(cl.includes('V6.0.43'));
   assert.ok(cl.includes('V6.0.42'));
   assert.ok(!cl.includes('V6.0.43（当前版本）'));

@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.88 更新：修复尚未选出英雄时连按 F1 误开启队友大招面板的问题；本地记录保存更稳妥；其余功能与 V6.0.86 保持一致。",
+  "notes": "V6.0.89 更新：队友大招恢复为 V6.0.85 版本的识别方式；显蓝显血、拉视野、改键、计时器与其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.88"
+  "version": "6.0.89"
 }

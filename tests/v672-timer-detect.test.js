@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const src = () => read('src/csrc/war3timer.c');
 
-test('V6.0.88 识别魔兽不再依赖读取游戏进程内存', () => {
+test('V6.0.89 识别魔兽不再依赖读取游戏进程内存', () => {
   const c = src();
   const fn = c.slice(c.indexOf('static int isWar3Running(void)'), c.indexOf('static int isWar3ForegroundRaw(void)'));
   assert.ok(!fn.includes('OpenProcess'), '不再 OpenProcess，避免被拦一次就判成游戏已退出');
@@ -16,14 +16,14 @@ test('V6.0.88 识别魔兽不再依赖读取游戏进程内存', () => {
   assert.ok(fn.includes('Process32FirstW'), '再认进程名兜底');
 });
 
-test('V6.0.88 找魔兽窗口用枚举，不能把计时浮窗自己认成魔兽', () => {
+test('V6.0.89 找魔兽窗口用枚举，不能把计时浮窗自己认成魔兽', () => {
   const c = src();
   assert.ok(c.includes('EnumWindows(EnumWar3WinProc'), 'FindWindow 在部分机器返回 0，要枚举');
   assert.ok(c.includes('if (g_wnd && h == g_wnd) return TRUE;'), '排除自身浮窗');
   assert.ok(c.includes('wcsstr(cls, L"Warcraft")'), '按魔兽窗口类名识别');
 });
 
-test('V6.0.88 前台判定加 1.2 秒容错，全屏抖动不再导致时间停走', () => {
+test('V6.0.89 前台判定加 1.2 秒容错，全屏抖动不再导致时间停走', () => {
   const c = src();
   assert.ok(c.includes('static int fg_grace_on(void)'), '要有前台宽限');
   assert.ok(c.includes('(GetTickCount() - g_fgSeenAt) < 1200'), '1.2 秒内算仍在游戏里');
@@ -31,13 +31,13 @@ test('V6.0.88 前台判定加 1.2 秒容错，全屏抖动不再导致时间停�
   assert.ok(c.includes('if (fg || fg_grace_on())'), '游戏时间累加走前台或宽限');
 });
 
-test('V6.0.88 平台大厅与工具箱自身不算游戏', () => {
+test('V6.0.89 平台大厅与工具箱自身不算游戏', () => {
   const c = src();
   assert.ok(c.includes('war3lobby'), '排除平台大厅');
   assert.ok(c.includes('war3tools'), '排除工具箱自身');
 });
 
-test('V6.0.88 计时日志写到玩家日志目录，能看出显示隐藏原因与时间累加', () => {
+test('V6.0.89 计时日志写到玩家日志目录，能看出显示隐藏原因与时间累加', () => {
   const c = src();
   assert.ok(c.includes('static void TIMER_LOG(const char *fmt, ...)'), '要有日志函数');
   assert.ok(c.includes('war3tools\\\\logs'), '日志放在软件日志目录');

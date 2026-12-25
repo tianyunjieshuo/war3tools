@@ -81,13 +81,13 @@ test('V6.0.56 页脚作者主页：五大官方图标、直达与复制链接', 
 });
 
 test('V6.0.56 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.88');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.88');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.88');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.88'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.89');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.89');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.89');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.89'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.88（当前版本）'));
-  assert.ok(!cl.includes('V6.0.88（当前版本）\n\nV6.0.56'));
+  assert.ok(cl.includes('V6.0.89（当前版本）'));
+  assert.ok(!cl.includes('V6.0.89（当前版本）\n\nV6.0.56'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);
   }
