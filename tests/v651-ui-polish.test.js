@@ -8,12 +8,12 @@ const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.56 版本号、更新日志与禁用词统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.89');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.89');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.89');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.89'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.90');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.90');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.90');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.90'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.89（当前版本）'));
+  assert.ok(cl.includes('V6.0.90（当前版本）'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);
   }

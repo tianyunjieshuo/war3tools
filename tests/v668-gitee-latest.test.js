@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const updater = require(path.join(root, 'src', 'lib', 'updater.js'));
 
-test('V6.0.89 两端都拉 release 列表并按版本号取最高，不信任 /releases/latest', () => {
+test('V6.0.90 两端都拉 release 列表并按版本号取最高，不信任 /releases/latest', () => {
   const src = fs.readFileSync(path.join(root, 'src', 'lib', 'updater.js'), 'utf8');
   const gitee = updater.SOURCES.find((s) => s.id === 'gitee');
   const github = updater.SOURCES.find((s) => s.id === 'github');
@@ -22,7 +22,7 @@ test('V6.0.89 两端都拉 release 列表并按版本号取最高，不信任 /r
   assert.ok(src.includes('if (source.listApi)'), 'queryOne 必须优先用列表接口');
 });
 
-test('V6.0.89 列表排序：乱序输入也能取到最高版本', () => {
+test('V6.0.90 列表排序：乱序输入也能取到最高版本', () => {
   const list = [
     { tag_name: 'v6.0.1', name: 'V6.0.1（历史版本）' },
     { tag_name: 'v6.0.2', name: 'V6.0.2 | 魔兽工具箱火速版 · War3Tools' },
@@ -35,7 +35,7 @@ test('V6.0.89 列表排序：乱序输入也能取到最高版本', () => {
   assert.equal(updater.pickLatestRelease([{ name: 'V6.0.9' }]).name, 'V6.0.9', '没有 tag 时回退用 name');
 });
 
-test('V6.0.89 列表过滤：预发行与草稿不参与比较，空列表报错', () => {
+test('V6.0.90 列表过滤：预发行与草稿不参与比较，空列表报错', () => {
   const withPre = [{ tag_name: 'v6.1.0', prerelease: true }, { tag_name: 'v6.0.2' }];
   assert.equal(updater.pickLatestRelease(withPre).tag_name, 'v6.0.2');
 
@@ -43,5 +43,5 @@ test('V6.0.89 列表过滤：预发行与草稿不参与比较，空列表报错
   assert.equal(updater.pickLatestRelease(withDraft).tag_name, 'v6.0.2');
 
   assert.throws(() => updater.pickLatestRelease([]), /no-release/);
-  assert.equal(updater.releaseVersion({ tag_name: 'v6.0.89' }), '6.0.89');
+  assert.equal(updater.releaseVersion({ tag_name: 'v6.0.90' }), '6.0.90');
 });

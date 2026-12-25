@@ -1,6 +1,4 @@
-# 魔兽工具箱火速版丨天光云影解说 V6.0.89 · SHA-256
-# Warcraft III Hot Toolbox V6.0.89 · SHA-256
-# 用途 / Purpose：下载后核对，一致才安装 / verify after download, install only if it matches
-# 格式 / Format：<SHA-256>  <文件名 / file name>  (<字节数 / bytes>)
+# 魔兽工具箱火速版丨天光云影解说 V6.0.90 · SHA-256
+# Warcraft III Hot Toolbox V6.0.90 · SHA-256
 
-29C0A17047B5AA34F6140905913E485C735E87CA13B38AB428E1FED136C57651  魔兽工具箱火速版丨天光云影解说 Setup 6.0.89.exe  (232022696 bytes)
+ADE69707554C3F6839E3B08E6F9903B8E8DF82546C703941E8720BF4DCBF2C04  魔兽工具箱火速版丨天光云影解说 Setup 6.0.90.exe  (232018566 bytes)

@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.89 更新：队友大招恢复为 V6.0.85 版本的识别方式；显蓝显血、拉视野、改键、计时器与其余功能保持不变。",
+  "notes": "V6.0.90 更新：队友大招恢复为 V6.0.83 版本的行为；显蓝显血、拉视野、改键、计时器与其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.89"
+  "version": "6.0.90"
 }

@@ -178,7 +178,7 @@ test('V6.0.33 翻译与更新日志：四语言同步，日志不含禁用词与
   assert.ok(i18n.includes("'net.requiredAlly': 'Network not detected'"));
   assert.ok(i18n.includes("'net.requiredAlly': 'Сеть не обнаружена'"));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.89（当前版本）'));
+  assert.ok(cl.includes('V6.0.90（当前版本）'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
