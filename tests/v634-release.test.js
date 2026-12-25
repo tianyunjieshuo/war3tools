@@ -8,12 +8,12 @@ const root = path.resolve(__dirname, '..');
 const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.35 版本号、更新日志与界面版本徽标统一', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.86');
-  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.86');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.86');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.86'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.87');
+  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.87');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.87');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.87'));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.86（当前版本）'));
+  assert.ok(cl.includes('V6.0.87（当前版本）'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
   assert.ok(!cl.includes('V6.0.39\n'));

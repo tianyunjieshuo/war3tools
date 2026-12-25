@@ -48,7 +48,7 @@ test('V6.0.29 更新日志不含泄露实现细节的禁用词', () => {
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
     assert.ok(!changelog.includes(word), `CHANGELOG 不应包含：${word}`);
   }
-  assert.ok(changelog.includes('V6.0.86（当前版本）'));
+  assert.ok(changelog.includes('V6.0.87（当前版本）'));
   assert.ok(changelog.includes('V6.0.3\n'));
   assert.ok(!changelog.includes('V6.0.4\n'));
   assert.ok(!changelog.includes('V6.0.39\n'));

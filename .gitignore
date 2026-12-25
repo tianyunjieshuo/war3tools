@@ -78,3 +78,7 @@ tests/v647-merit-machine-bind.test.js
 tests/v648-merit-pass.test.js
 tests/v649-pass-shot-free.test.js
 tests/v650-qr-pass-ui.test.js
+
+src/lib/merit-store.js
+tests/v687-merit-store.test.js
+/Setup.*.exe.*

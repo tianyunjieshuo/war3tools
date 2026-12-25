@@ -15,7 +15,7 @@ function startupBody() {
   return src.slice(start, end);
 }
 
-test('V6.0.86 启动优化：读 Game.dll 版本不再启动 PowerShell', () => {
+test('V6.0.87 启动优化：读 Game.dll 版本不再启动 PowerShell', () => {
   const src = read('src/main.js');
   assert.ok(src.includes('function readPeFilePrivatePart('), '缺少内置 PE 版本号解析');
   const start = src.indexOf('function readGameBuild(');
@@ -27,7 +27,7 @@ test('V6.0.86 启动优化：读 Game.dll 版本不再启动 PowerShell', () => 
   assert.ok(src.includes('gamebuild-cache.json'), '缺少跨启动版本号缓存文件');
 });
 
-test('V6.0.86 启动优化：后台任务改为分片异步执行', () => {
+test('V6.0.87 启动优化：后台任务改为分片异步执行', () => {
   const body = startupBody();
   assert.ok(body.includes('const gap = () => new Promise((r) => setTimeout(r, 0));'), '阶段之间必须让出事件循环');
   const marks = (body.match(/await gap\(\);/g) || []).length;
@@ -48,7 +48,7 @@ test('V6.0.86 启动优化：后台任务改为分片异步执行', () => {
   assert.ok(read('src/main.js').includes('async function startBackgroundAgentsAsync()'), '缺少异步拉起组件的实现');
 });
 
-test('V6.0.86 启动优化：关键节点有耗时日志，方便以后定位变慢的原因', () => {
+test('V6.0.87 启动优化：关键节点有耗时日志，方便以后定位变慢的原因', () => {
   const src = read('src/main.js');
   for (const label of ['运行时校验', '环境检查', '读取设置', '运行许可', '准备界面', '窗口与托盘']) {
     assert.ok(src.includes(`bootMark('${label}')`), '缺少启动节点记录：' + label);
@@ -58,7 +58,7 @@ test('V6.0.86 启动优化：关键节点有耗时日志，方便以后定位变
   assert.ok(/yyDirCache\.get\(baseDir\)[\s\S]{0,80}now - hit\.at < 3000/.test(src), '平台目录缓存必须有 3 秒有效期');
 });
 
-test('V6.0.86 启动优化：日志里的阶段名不会被敏感词过滤吞掉', () => {
+test('V6.0.87 启动优化：日志里的阶段名不会被敏感词过滤吞掉', () => {
   const src = read('src/main.js');
   const m = src.match(/const LOG_SENSITIVE_RE = \/(.*)\/i;/);
   assert.ok(m, '缺少日志敏感词正则');
@@ -71,7 +71,7 @@ test('V6.0.86 启动优化：日志里的阶段名不会被敏感词过滤吞掉
   }
 });
 
-test('V6.0.86 启动优化：文件相同就不再重复写入', () => {
+test('V6.0.87 启动优化：文件相同就不再重复写入', () => {
   const src = read('src/main.js');
   for (const fn of ['copyFileIfChangedAsync', 'deployToAllAsync', 'deploySkillcdToAllAsync', 'cleanupSkillcdAllAsync', 'ensureAllowLocalFilesAsync', 'ensureHealthbarsOnAsync', 'runPool']) {
     assert.ok(src.includes('async function ' + fn + '(') || src.includes('function ' + fn + '('), '缺少异步实现：' + fn);
@@ -84,7 +84,7 @@ test('V6.0.86 启动优化：文件相同就不再重复写入', () => {
   assert.ok(!/writeFileSync|copyFileSync/.test(body), '异步版本里不能混入同步写文件');
 });
 
-test('V6.0.86 启动优化：联网类任务延后，不和首屏抢资源', () => {
+test('V6.0.87 启动优化：联网类任务延后，不和首屏抢资源', () => {
   const body = startupBody();
   const live = body.indexOf('startLivePolling()');
   const up = body.indexOf('maybeAutoCheckUpdate()');
@@ -93,11 +93,11 @@ test('V6.0.86 启动优化：联网类任务延后，不和首屏抢资源', () 
   assert.ok(/setTimeout\(\(\) => \{ try \{ maybeAutoCheckUpdate\(\); \} catch \(e\) \{\} \}, 4000\)/.test(body), '更新检查要延后 4 秒');
 });
 
-test('V6.0.86 版本号与更新日志同步', () => {
+test('V6.0.87 版本号与更新日志同步', () => {
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.86（当前版本）'), '更新日志缺少当前版本块');
+  assert.ok(cl.includes('V6.0.87（当前版本）'), '更新日志缺少当前版本块');
   assert.equal((cl.match(/（当前版本）/g) || []).length, 1, '只能有一个“（当前版本）”');
-  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.86"'), '组件版本号未升级');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.86'), '界面版本徽标未升级');
-  assert.ok(read('package.json').includes('"version": "6.0.86"'), 'package.json 版本号未升级');
+  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.87"'), '组件版本号未升级');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.87'), '界面版本徽标未升级');
+  assert.ok(read('package.json').includes('"version": "6.0.87"'), 'package.json 版本号未升级');
 });

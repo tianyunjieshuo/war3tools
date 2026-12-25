@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('V6.0.86 队友大招面板：一/二/三技能 + 大招四列同屏显示', () => {
+test('V6.0.87 队友大招面板：一/二/三技能 + 大招四列同屏显示', () => {
   const src = read('src/csrc/war3ally.c');
   assert.ok(src.includes('static const int dispOrder[4] = { 1, 2, 3, 0 };'), '行内四列顺序必须是一→二→三→大招');
   assert.ok(src.includes('format_skill_cell(h, slotIdx, txt, 32, &col)'), '四列都要走同一个技能格式化函数');
@@ -17,7 +17,7 @@ test('V6.0.86 队友大招面板：一/二/三技能 + 大招四列同屏显示'
   assert.ok(src.includes('_snwprintf(show, 32, L"%ls%ls", txt + 1, L"s")'), '冷却中显示剩余秒数（如 26s），不再挤“无”字');
 });
 
-test('V6.0.86 队友大招页：新增使用方法说明', () => {
+test('V6.0.87 队友大招页：新增使用方法说明', () => {
   const html = read('src/index.html');
   assert.ok(html.includes('class="ally-usage"'), '说明条样式类缺失');
   assert.ok(html.includes('ally.usageLead') && html.includes('ally.usage'), '说明条要走多语言键');
@@ -34,17 +34,17 @@ test('V6.0.86 队友大招页：新增使用方法说明', () => {
   }
 });
 
-test('V6.0.86 常见问题：如何使用队友大招', () => {
+test('V6.0.87 常见问题：如何使用队友大招', () => {
   const faq = read('src/faq-data.js');
   assert.ok(faq.includes('q: \'如何使用队友大招？\''), '缺少“如何使用队友大招？”');
   assert.ok(faq.includes('10 秒内会出现大招 CD 面板'), '答案要写清出现时间');
   assert.ok(!/原理|实现|注入|内存/.test(faq.slice(faq.indexOf('如何使用队友大招？'), faq.indexOf('如何使用队友大招？') + 400)), '常见问题里不能写实现原理');
 });
 
-test('V6.0.86 版本号与更新日志同步', () => {
+test('V6.0.87 版本号与更新日志同步', () => {
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.86（当前版本）'), '更新日志缺少当前版本块');
+  assert.ok(cl.includes('V6.0.87（当前版本）'), '更新日志缺少当前版本块');
   assert.equal((cl.match(/（当前版本）/g) || []).length, 1, '只能有一个“（当前版本）”');
-  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.86"'), '组件版本号未升级');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.86'), '界面版本徽标未升级');
+  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.87"'), '组件版本号未升级');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.87'), '界面版本徽标未升级');
 });

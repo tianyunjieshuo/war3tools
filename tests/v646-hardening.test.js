@@ -126,14 +126,14 @@ test('V6.0.56 构建工具：双摘要回填、asar 摘要回填、主进程整�
 });
 
 test('V6.0.56 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.86');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.86');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.86');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.86'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.87');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.87');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.87');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.87'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.86（当前版本）'));
+  assert.ok(cl.includes('V6.0.87（当前版本）'));
   assert.ok(!cl.includes('V6.0.45（当前版本）'));
-  assert.ok(!cl.includes('V6.0.86（当前版本）\n\nV6.0.56'));
+  assert.ok(!cl.includes('V6.0.87（当前版本）\n\nV6.0.56'));
   for (const w of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
     assert.ok(!cl.includes(w), '更新日志不应出现禁用词：' + w);
   }

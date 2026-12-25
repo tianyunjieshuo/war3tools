@@ -122,7 +122,7 @@ test('V6.0.56 删除待对局扣费，赞助档位为 100/300/666/6666/66666/666
 
 test('V6.0.56 版本与四语言翻译数据完整', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '6.0.86');
+  assert.equal(pkg.version, '6.0.87');
   const data = fs.readFileSync(path.join(root, 'src/i18n-extra-data.js'), 'utf8');
   const m = /'未检测到网络': \['([^']+)', '([^']+)'\]/.exec(data);
   assert.ok(m && m[1] === 'Network not detected' && m[2] === 'Сеть не обнаружена');

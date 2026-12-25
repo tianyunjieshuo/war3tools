@@ -1,7 +1,7 @@
 {
+  "notes": "V6.0.87 更新：本地数据存储更稳妥，重装或数据异常时记录更容易恢复；界面与显蓝显血、拉视野、改键、队友大招等功能保持不变。",
   "forceUpdate": false,
-  "version": "6.0.86",
+  "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "notes": "V6.0.86 更新：升级内部安全模块，提升软件自身防护能力；显蓝显血、拉视野、改键、队友大招等全部功能与 V6.0.85 完全一致。",
-  "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases"
+  "version": "6.0.87"
 }

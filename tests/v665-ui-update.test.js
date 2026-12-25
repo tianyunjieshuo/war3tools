@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('V6.0.86 游戏内提示条字号放大到 26', () => {
+test('V6.0.87 游戏内提示条字号放大到 26', () => {
   const c = read('src/csrc/war3key.c');
   assert.ok(c.includes('#define TIP_FONT_SIZE 26'), '提示条字号必须定义成 26');
   assert.ok(c.includes('createTipFont(TIP_FONT_SIZE)'), '绘制必须用新字号');
@@ -15,7 +15,7 @@ test('V6.0.86 游戏内提示条字号放大到 26', () => {
   assert.ok(/int W = tw \+ 4\d/.test(tip), '内边距要跟着字号放大');
 });
 
-test('V6.0.86 防止打字冲突默认开启（主进程与界面判定一致）', () => {
+test('V6.0.87 防止打字冲突默认开启（主进程与界面判定一致）', () => {
   const main = read('src/main.js');
   assert.ok(main.includes("if (typeof config.keybind.chatSafe !== 'boolean') config.keybind.chatSafe = true;"), '主进程默认必须是 true');
   assert.ok(main.includes('config.keybindChatSafeDefaultOnV70'), '老配置要一次性迁移为开启');
@@ -24,7 +24,7 @@ test('V6.0.86 防止打字冲突默认开启（主进程与界面判定一致）
   assert.ok(r.includes('keybindState.chatSafe === true'), '界面必须按“等于 true”判开');
 });
 
-test('V6.0.86 改键说明新增“关闭平台/其他软件改键”提示', () => {
+test('V6.0.87 改键说明新增“关闭平台/其他软件改键”提示', () => {
   const html = read('src/index.html');
   assert.ok(html.includes('data-i18n="keybind.closeOthersHint"'), '界面必须有这一行');
   assert.ok(html.includes('请关闭平台的改键方案或其他软件的改键方案即可。'), '文案要与用户要求一致');
@@ -32,7 +32,7 @@ test('V6.0.86 改键说明新增“关闭平台/其他软件改键”提示', ()
   assert.equal((i18n.match(/'keybind\.closeOthersHint'/g) || []).length, 4, '四语言都要有');
 });
 
-test('V6.0.86 更新页删除直连说明、代理示例可复制并支持检测', () => {
+test('V6.0.87 更新页删除直连说明、代理示例可复制并支持检测', () => {
   const html = read('src/index.html');
   assert.ok(!html.includes('手机热点、网吧、公司网络常常连不上 GitHub'), '那段说明必须删掉');
   assert.ok(html.includes('id="updProxyExample"'), '示例要做成可选中的文本');
@@ -48,7 +48,7 @@ test('V6.0.86 更新页删除直连说明、代理示例可复制并支持检测
   assert.ok(main.includes("ipcMain.handle('update-test-proxy'"), '主进程要有代理检测 IPC');
 });
 
-test('V6.0.86 启动 30 秒静默检查更新（不弹窗，只显示）', () => {
+test('V6.0.87 启动 30 秒静默检查更新（不弹窗，只显示）', () => {
   const main = read('src/main.js');
   assert.ok(main.includes('function runSilentUpdateCheck('), '要有静默检查函数');
   assert.ok(main.includes('30000'), '启动后 30 秒触发');
@@ -61,7 +61,7 @@ test('V6.0.86 启动 30 秒静默检查更新（不弹窗，只显示）', () =>
   assert.ok(preload.includes("onUpdateSilentStatus"), 'preload 要暴露状态订阅');
 });
 
-test('V6.0.86 顶部横幅新增检查更新按钮与内联状态', () => {
+test('V6.0.87 顶部横幅新增检查更新按钮与内联状态', () => {
   const html = read('src/index.html');
   assert.ok(html.includes('id="upgradeCheckBtn"'), '横幅要有检查更新按钮');
   assert.ok(html.includes('id="upgradeUpdStatus"'), '横幅要有行内状态文字');
@@ -72,7 +72,7 @@ test('V6.0.86 顶部横幅新增检查更新按钮与内联状态', () => {
   assert.ok(r.includes("window.__t('upgrade.hasNew'"), '新版本提示要走翻译');
 });
 
-test('V6.0.86 显蓝冲突弹窗新增“先关平台显蓝再开本软件”说明', () => {
+test('V6.0.87 显蓝冲突弹窗新增“先关平台显蓝再开本软件”说明', () => {
   const r = read('src/renderer.js');
   assert.ok(r.includes('mana-conflict-extra'), '弹窗要有补充说明块');
   assert.ok(r.includes("window.__t('mana.conflictExtra')"), '补充说明要走翻译');
@@ -81,7 +81,7 @@ test('V6.0.86 显蓝冲突弹窗新增“先关平台显蓝再开本软件”说
   assert.ok(i18n.includes('如果平台自带显蓝，请先关闭平台显蓝，再开启本软件显蓝，先关后开。'), '简中原文要一致');
 });
 
-test('V6.0.86 新增文案四语言齐全', () => {
+test('V6.0.87 新增文案四语言齐全', () => {
   const i18n = read('src/i18n.js');
   for (const key of [
     'upgrade.check', 'upgrade.checking', 'upgrade.upToDate', 'upgrade.hasNew', 'upgrade.checkFail',
@@ -96,7 +96,7 @@ test('V6.0.86 新增文案四语言齐全', () => {
   }
 });
 
-test('V6.0.86 代理检测：地址格式不对直接拒绝，不发请求', async () => {
+test('V6.0.87 代理检测：地址格式不对直接拒绝，不发请求', async () => {
   const updater = require('../src/lib/updater');
   const bad = await updater.testProxy('socks5://127.0.0.1:7897');
   assert.equal(bad.ok, false);
@@ -107,11 +107,11 @@ test('V6.0.86 代理检测：地址格式不对直接拒绝，不发请求', asy
   assert.ok(updater.normalizeProxy('127.0.0.1:7897'));
 });
 
-test('V6.0.86 版本号与更新日志同步', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.86');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.86');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.86'));
+test('V6.0.87 版本号与更新日志同步', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.87');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.87');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.87'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.86（当前版本）'));
+  assert.ok(cl.includes('V6.0.87（当前版本）'));
   assert.ok(!cl.includes('V6.0.64（当前版本）'), '旧版本不能还挂着“当前版本”');
 });
