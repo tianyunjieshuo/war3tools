@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const SOURCES = ['src/csrc/war3ally.c', 'docs/队友大招完整源码备份_含123技能/war3ally.c'];
 
-test('V6.0.90 按真实阵营分边（0x2 位），不再把阵营位当成敌我关系', () => {
+test('V6.0.91 按真实阵营分边（0x2 位），不再把阵营位当成敌我关系', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('#define SIDE_B_BIT 0x2u'), p + ' 缺少阵营位定义');
@@ -21,7 +21,7 @@ test('V6.0.90 按真实阵营分边（0x2 位），不再把阵营位当成敌�
   }
 });
 
-test('V6.0.90 第一次识别即永久锁定，绝不允许手动换边到对方阵营', () => {
+test('V6.0.91 第一次识别即永久锁定，绝不允许手动换边到对方阵营', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('static int g_sideLocked = 0;'), p + ' 缺少阵营锁定标记');
@@ -37,24 +37,26 @@ test('V6.0.90 第一次识别即永久锁定，绝不允许手动换边到对方
   }
 });
 
-test('只认进图后 160 秒内连续两次 F1，超时整局放弃', () => {
+test('只认进图后 52 秒内连续两次 F1，超时整局放弃', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('#define SIDE_LOCK_TIMEOUT_MS 600000ULL'), p + ' 缺少 10 分钟识别超时');
-    assert.ok(c.includes('#define TRUST_WINDOW_MS 160000ULL'), p + ' 缺少开局 160 秒可信窗口');
-    assert.ok(c.includes('#define DOUBLE_F1_MS     600ULL'), p + ' 缺少双击 F1 间隔定义');
+    assert.ok(c.includes('#define TRUST_WINDOW_MS 52000ULL'), p + ' 缺少开局 52 秒可信窗口');
+    assert.ok(c.includes('#define DOUBLE_F1_MIN_MS 100ULL'), p + ' 缺少双击 F1 最短间隔');
+    assert.ok(c.includes('#define DOUBLE_F1_MS     800ULL'), p + ' 缺少双击 F1 最长间隔');
     assert.ok(c.includes('static int poll_selection_trust(void)'), p + ' 缺少选中来源可信度采样');
     assert.ok(c.includes('GetAsyncKeyState(VK_F1)'), p + ' 必须只监听 F1');
     assert.ok(c.includes('double F1 detected'), p + ' 必须识别连续两次 F1');
     assert.ok(c.includes('selection changed by mouse'), p + ' 鼠标点击产生的选中必须被忽略');
     assert.ok(c.includes('selection changed without double-F1'), p + ' 非双击 F1 引起的选中变化必须被忽略');
-    assert.ok(c.includes('give up: no double-F1 within 160s after first selection'), p + ' 160 秒内没双击 F1 必须整局放弃');
-    assert.ok(c.includes('static ULONGLONG g_firstSelAt'), p + ' 可信窗口必须从进图后第一次选中单位起算');
-    assert.ok(c.includes('trust window 160s starts now'), p + ' 计时起点必须有日志');
+    assert.ok(c.includes('give up: 52s active window ended without double-F1'), p + ' 52 秒内没双击 F1 必须整局放弃');
+    assert.ok(c.includes('static int g_mapEntered'), p + ' 缺少进图标记');
+    assert.ok(c.includes('map entered: 52s active window starts'), p + ' 进图计时起点必须有日志');
     assert.ok(c.includes('static int is_hero_ptr(uint32_t p)'), p + ' 缺少英雄指针校验');
     assert.ok(c.includes('double F1 on already-selected hero'), p + ' 开局英雄已被自动选中时才算可信');
     assert.ok(c.includes('static int g_gaveUp'), p + ' 缺少本局放弃标记');
-    assert.ok(c.includes('本局没有在进图后 160 秒内连按两次 F1'), p + ' 缺少客气提示文案');
+    assert.ok(c.includes('本局未在进图后 52 秒内连续按两次 F1'), p + ' 缺少客气提示文案');
+    assert.ok(c.includes('抱歉'), p + ' 提示要客气');
     assert.ok(!c.includes('(no mouse)'), p + ' 不可再用“没鼠标就算可信”的旧判定');
     assert.ok(!c.includes('fkey_select_seen'), p + ' 旧的 F1~F4 单击判定必须删除');
     assert.ok(c.includes('if (!trusted) return 0;'), p + ' 不可信来源不得锁定阵营');
@@ -65,7 +67,7 @@ test('只认进图后 160 秒内连续两次 F1，超时整局放弃', () => {
   }
 });
 
-test('V6.0.90 界面里不再出现“作者”，统一用“我”或“博主”', () => {
+test('V6.0.91 界面里不再出现“作者”，统一用“我”或“博主”', () => {
   const html = read('src/index.html');
   const renderer = read('src/renderer.js');
   const i18n = read('src/i18n.js');
@@ -78,7 +80,7 @@ test('V6.0.90 界面里不再出现“作者”，统一用“我”或“博主
   assert.ok(!css.includes('.merit-qr-sub'), '二维码下方不应再有任何文字样式');
 });
 
-test('V6.0.90 同一局重连不改判，只有退回主菜单才允许下一局重新识别', () => {
+test('V6.0.91 同一局重连不改判，只有退回主菜单才允许下一局重新识别', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('static DWORD g_lockPid = 0;'), p + ' 缺少锁定归属进程');
@@ -97,13 +99,13 @@ test('V6.0.90 同一局重连不改判，只有退回主菜单才允许下一局
   }
 });
 
-test('V6.0.90 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.90');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.90');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.90');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.90'));
+test('V6.0.91 版本号、更新日志与禁用词', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.91');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.91');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.91');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.91'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.90（当前版本）'));
+  assert.ok(cl.includes('V6.0.91（当前版本）'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);
   }

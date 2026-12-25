@@ -515,26 +515,20 @@ function renderAllyUlt(r) {
     shotState.textContent = txt;
   }
 
-  // 自动连按 6 次 F1：开关 + 延迟秒数（50–160 整数，默认 50）
+  // 自动连按 6 次 F1：只有开关，触发时间由软件在进图后自动安排，不提供时间设置
   const af1Chk = $('allyAutoF1Check');
-  const af1Delay = $('allyAutoF1Delay');
   const af1State = $('allyAutoF1State');
   const af1On = cfg.autoF1 === true;
-  const af1Sec = Math.min(160, Math.max(50, parseInt(cfg.autoF1Delay, 10) || 50));
   if (af1Chk) {
     af1Chk.checked = af1On;
     af1Chk.disabled = cfg.enabled === false || !online;
     af1Chk.setAttribute('aria-checked', af1On ? 'true' : 'false');
   }
-  if (af1Delay) {
-    if (document.activeElement !== af1Delay) af1Delay.value = String(af1Sec);
-    af1Delay.disabled = cfg.enabled === false || !online || !af1On;
-  }
   if (af1State) {
     let cls = 'ally-shot-state', txt = '未开启';
     if (cfg.enabled === false) txt = '需先开启队友大招';
     else if (!online) { cls += ' warn'; txt = T('net.offlineAllyTitle'); }
-    else if (af1On) { cls += ' on'; txt = '已开启 · 第 ' + af1Sec + ' 秒触发'; }
+    else if (af1On) { cls += ' on'; txt = '已开启 · 进图后自动连按'; }
     af1State.className = cls;
     af1State.textContent = txt;
   }
@@ -1803,7 +1797,7 @@ function initAllyUltUI() {
       allyRefresh();
     }
   });
-  // 自动连按 6 次 F1：开启后魔兽启动到设定秒数自动帮你连按
+  // 自动连按 6 次 F1：开启后进入地图由软件自动连按，不提供时间设置
   const af1Chk = $('allyAutoF1Check');
   if (af1Chk) af1Chk.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -1814,25 +1808,9 @@ function initAllyUltUI() {
     if (allyUiBusy) return;
     const want = !(allyCurrent.config && allyCurrent.config.autoF1 === true);
     const r = await allyPatch({ autoF1: want });
-    if (r && r.ok) showToast(want ? '已开启自动连按 6 次 F1；魔兽启动到设定秒数后自动触发一次' : '已关闭自动连按 6 次 F1');
+    if (r && r.ok) showToast(want ? '已开启自动连按 6 次 F1；进入地图后会自动帮你连按' : '已关闭自动连按 6 次 F1');
     else allyRefresh();
   });
-  const af1Delay = $('allyAutoF1Delay');
-  if (af1Delay) {
-    const commitAf1Delay = async () => {
-      let n = parseInt(af1Delay.value, 10);
-      if (!isFinite(n)) n = 50;
-      if (n < 50) n = 50;
-      if (n > 160) n = 160;
-      af1Delay.value = String(n);
-      if (!allyCurrent.config || allyCurrent.config.autoF1Delay === n) return;
-      const r = await allyPatch({ autoF1Delay: n });
-      if (r && r.ok) showToast('自动连按 6 次 F1 已设为魔兽启动后第 ' + n + ' 秒');
-      else allyRefresh();
-    };
-    af1Delay.addEventListener('change', commitAf1Delay);
-    af1Delay.addEventListener('blur', commitAf1Delay);
-  }
   // V6.0.27：按钮精简为“隐藏入口 / 显示入口”
   const shotToggleBtn = $('allyShotToggleBtn');
   if (shotToggleBtn) shotToggleBtn.addEventListener('click', () => {

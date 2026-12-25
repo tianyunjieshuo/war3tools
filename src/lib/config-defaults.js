@@ -47,8 +47,7 @@ function createDefaultConfig() {
       colors: '4FD8FF,FFD24A,FF8AD8,8CFF6B',
       order: '', // 队友大招手动排序（英雄 typeId 十六进制列表，逗号分隔；空=自己置顶+号位顺序）
       screenshotHide: false, // 队友大招截图隐藏（100 功勋值/小时，余额不足自动关闭）
-      autoF1: false,         // 自动连按两次 F1：魔兽启动后自动快速连按两下 F1，进图即锁定己方阵营
-      autoF1Delay: 50,       // 自动连按两次 F1 的触发秒数（war3.exe 启动后第几秒，50~160 整数）
+      autoF1: false,         // 自动连按 6 次 F1：进入地图后由软件自动连按（默认关闭）
     },
     hasLaunched: false,    // 是否已启动过（首次启动时全屏显示，避免信息被错过）
     merit: null,           // 功勋值与成就系统（loadConfig 时由 merit 模块规范化，默认新人 60 功勋值）

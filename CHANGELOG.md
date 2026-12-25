@@ -2,12 +2,22 @@
 
 **魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
 
-每条记录先中文、后英文。当前版本 **V6.0.90**。
-Each entry is given in Chinese first, then in English. Current version **V6.0.90**.
+每条记录先中文、后英文。当前版本 **V6.0.91**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.91**.
 
 ---
 
-## V6.0.90（当前版本 / current）
+## V6.0.91（当前版本 / current）
+
+- 【调整】队友大招：进入地图后 52 秒内连续按两次 F1，才会显示本局的大招面板；暂停监控的时间不计入这 52 秒。
+- 【优化】自动连按 6 次 F1 改为进入地图后自动触发，只需勾选开关，不再需要设置时间；默认不勾选。
+- 【不变】孙权大招显示、显蓝显血、拉视野、改键、计时器与其余界面保持 V6.0.90。
+
+- **Adjusted**: the ally-ultimates panel now appears only if F1 is pressed twice in quick succession within 52 seconds of entering the map; time spent with monitoring paused does not count.
+- **Improved**: auto-tap 6× F1 now runs automatically after entering the map — just tick the option, no time setting; off by default.
+- **Unchanged**: Sun Quan's ultimate display, mana bars, camera range, hotkeys, timer and every other screen stay exactly as V6.0.90.
+
+## V6.0.90（历史版本 / previous）
 
 - 【回退】队友大招恢复为 V6.0.83 版本的行为：孙权的大招“复仇”重新按始终可用显示并计入已就绪人数。
 - 【不变】显蓝显血、拉视野、改键、计时器、功勋记录与其余界面全部保持 V6.0.89，没有做任何改动。

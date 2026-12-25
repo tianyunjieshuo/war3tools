@@ -1,7 +1,8 @@
 {
-  "notes": "V6.0.90 更新：队友大招恢复为 V6.0.83 版本的行为；显蓝显血、拉视野、改键、计时器与其余功能保持不变。",
+  "notes": "V6.0.91 更新：队友大招改为进入地图后 52 秒内连续按两次 F1 显示；自动连按 6 次 F1 只需勾选，不再设置时间。显蓝显血、拉视野、改键、计时器与孙权大招保持原样。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.90"
+  "version": "6.0.91"
 }
+
