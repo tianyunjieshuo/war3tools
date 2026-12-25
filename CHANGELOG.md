@@ -2,12 +2,22 @@
 
 **魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
 
-每条记录先中文、后英文。当前版本 **V6.0.87**。
-Each entry is given in Chinese first, then in English. Current version **V6.0.87**.
+每条记录先中文、后英文。当前版本 **V6.0.88**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.88**.
 
 ---
 
-## V6.0.87（当前版本 / current）
+## V6.0.88（当前版本 / current）
+
+- 【修复】尚未选出自己的英雄时，连续按 F1 不会再误把队友当成自己、误开队友大招面板；选出英雄后连按 F1 的用法与之前一致。
+- 【优化】本地记录保存方式改进：重装软件或记录出现异常时，已保存的内容更容易恢复。
+- 【同步】显蓝显血、拉视野、改键、计时器与其余界面保持 V6.0.86 的手感与布局。
+
+- **Fixed**: pressing F1 repeatedly before choosing your own hero no longer mistakes a teammate for yourself or opens the ally-ultimates panel; after you pick a hero, double-tapping F1 works exactly as before.
+- **Improved**: local records are kept in a sturdier way, so saved content is easier to recover after a reinstall or a data problem.
+- **Synced**: mana bars, camera range, hotkeys, timer and the rest of the UI keep the same feel and layout as V6.0.86.
+
+## V6.0.87（历史版本 / previous）
 
 - 【优化】本地记录保存方式改进：重装软件或记录出现异常时，已保存的内容更容易恢复；界面与全部功能保持不变。
 - 【同步】安装包与随包组件同步更新，显蓝显血、拉视野、改键、计时器、队友大招等体验与 V6.0.86 一致。

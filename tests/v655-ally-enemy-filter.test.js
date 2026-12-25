@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const SOURCES = ['src/csrc/war3ally.c', 'docs/队友大招完整源码备份_含123技能/war3ally.c'];
 
-test('V6.0.87 按真实阵营分边（0x2 位），不再把阵营位当成敌我关系', () => {
+test('V6.0.88 按真实阵营分边（0x2 位），不再把阵营位当成敌我关系', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('#define SIDE_B_BIT 0x2u'), p + ' 缺少阵营位定义');
@@ -21,7 +21,7 @@ test('V6.0.87 按真实阵营分边（0x2 位），不再把阵营位当成敌�
   }
 });
 
-test('V6.0.87 第一次识别即永久锁定，绝不允许手动换边到对方阵营', () => {
+test('V6.0.88 第一次识别即永久锁定，绝不允许手动换边到对方阵营', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('static int g_sideLocked = 0;'), p + ' 缺少阵营锁定标记');
@@ -37,7 +37,7 @@ test('V6.0.87 第一次识别即永久锁定，绝不允许手动换边到对方
   }
 });
 
-test('V6.0.87 只认进图后 160 秒内连续两次 F1，超时整局放弃', () => {
+test('V6.0.88 只认进图后 160 秒内连续两次 F1，超时整局放弃', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('#define SIDE_LOCK_TIMEOUT_MS 600000ULL'), p + ' 缺少 10 分钟识别超时');
@@ -52,7 +52,11 @@ test('V6.0.87 只认进图后 160 秒内连续两次 F1，超时整局放弃', (
     assert.ok(c.includes('static ULONGLONG g_firstSelAt'), p + ' 可信窗口必须从进图后第一次选中单位起算');
     assert.ok(c.includes('trust window 160s starts now'), p + ' 计时起点必须有日志');
     assert.ok(c.includes('static int is_hero_ptr(uint32_t p)'), p + ' 缺少英雄指针校验');
-    assert.ok(c.includes('double F1 on already-selected hero'), p + ' 开局英雄已被自动选中时，双击 F1 也必须认');
+    assert.ok(c.includes('double F1 on already-selected own hero'), p + ' 开局英雄已被自动选中时，必须确认是自己的英雄才算');
+    assert.ok(c.includes('static int selection_is_own_hero(uint32_t p)'), p + ' 缺少“是否自己的英雄”校验');
+    assert.ok(c.includes('owner hint'), p + ' 进图时必须记下本机玩家号');
+    assert.ok(c.includes('ignore hero owner'), p + ' 选中队友英雄时必须拒绝');
+    assert.ok(c.includes('static int g_selfOwnerKnown'), p + ' 缺少本机玩家号是否可知的标记');
     assert.ok(c.includes('static int g_gaveUp'), p + ' 缺少本局放弃标记');
     assert.ok(c.includes('本局没有在进图后 160 秒内连按两次 F1'), p + ' 缺少客气提示文案');
     assert.ok(!c.includes('(no mouse)'), p + ' 不可再用“没鼠标就算可信”的旧判定');
@@ -65,7 +69,7 @@ test('V6.0.87 只认进图后 160 秒内连续两次 F1，超时整局放弃', (
   }
 });
 
-test('V6.0.87 界面里不再出现“作者”，统一用“我”或“博主”', () => {
+test('V6.0.88 界面里不再出现“作者”，统一用“我”或“博主”', () => {
   const html = read('src/index.html');
   const renderer = read('src/renderer.js');
   const i18n = read('src/i18n.js');
@@ -78,7 +82,7 @@ test('V6.0.87 界面里不再出现“作者”，统一用“我”或“博主
   assert.ok(!css.includes('.merit-qr-sub'), '二维码下方不应再有任何文字样式');
 });
 
-test('V6.0.87 同一局重连不改判，只有退回主菜单才允许下一局重新识别', () => {
+test('V6.0.88 同一局重连不改判，只有退回主菜单才允许下一局重新识别', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('static DWORD g_lockPid = 0;'), p + ' 缺少锁定归属进程');
@@ -97,13 +101,13 @@ test('V6.0.87 同一局重连不改判，只有退回主菜单才允许下一局
   }
 });
 
-test('V6.0.87 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.87');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.87');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.87');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.87'));
+test('V6.0.88 版本号、更新日志与禁用词', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.88');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.88');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.88');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.88'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.87（当前版本）'));
+  assert.ok(cl.includes('V6.0.88（当前版本）'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);
   }

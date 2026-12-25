@@ -10,7 +10,7 @@ A Windows desktop toolbox for *Warcraft III*: mana & health bars, camera zoom, l
 
 ![主界面 / Main window](screenshots/01-main-vision.png)
 
-当前版本 **V6.0.87**　·　系统要求 Windows 10 / 11 64 位　·　个人非商业使用免费
+当前版本 **V6.0.88**　·　系统要求 Windows 10 / 11 64 位　·　个人非商业使用免费
 
 ## 本仓库包含什么 / What This Repository Contains
 
@@ -41,13 +41,13 @@ Administrator rights are required. If SmartScreen appears, choose *More info →
 **校验安装包 / Verify the installer**
 
 ```bat
-certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.87.exe" SHA256
+certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.88.exe" SHA256
 ```
 
-V6.0.87 正确 SHA-256 / expected SHA-256：
+V6.0.88 正确 SHA-256 / expected SHA-256：
 
 ```text
-29081AC753811FB4FC61B50047CB1DE3864BBB59A8D1F37C9D60D685E414237D
+116C8EFDCA7A08BC912D33884AED22859F31031A3D3E20C596E87129D198854B
 ```
 
 请与 Release 页面公布的数值逐位比对，一致才安装。

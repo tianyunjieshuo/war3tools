@@ -54,7 +54,7 @@ test('V6.0.56 普通组件使用系统通用图标，仅计时与改键组件保
   assert.ok(read('src/csrc/war3timer.rc').includes('1 ICON "keyagent.ico"'), '计时器组件保留云朵图标');
 });
 
-test('V6.0.87 安全中心说明不再点名组件、不写拦截原因的技术细节', () => {
+test('V6.0.88 安全中心说明不再点名组件、不写拦截原因的技术细节', () => {
   const html = read('src/index.html');
   assert.ok(!html.includes('代码签名证书'));
   for (const leak of ['tianguangyunying4.exe', 'tianguangyunying9.exe', 'tianguangyunying8.exe', '键盘监听', '进程注入', '显蓝注入']) {
@@ -80,7 +80,7 @@ test('V6.0.56 更新日志删除 V6.0.4 到 V6.0.39 且当前版本为 V6.0.56',
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);
   }
-  assert.ok(lines.includes('V6.0.87（当前版本）'));
+  assert.ok(lines.includes('V6.0.88（当前版本）'));
   assert.ok(lines.includes('V6.0.41'));
   assert.ok(lines.includes('V6.0.40'));
   for (const old of ['V6.0.3', 'V6.0.2', 'V6.0.1']) assert.ok(lines.includes(old), '应保留 ' + old);

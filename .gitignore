@@ -82,3 +82,5 @@ tests/v650-qr-pass-ui.test.js
 src/lib/merit-store.js
 tests/v687-merit-store.test.js
 /Setup.*.exe.*
+
+tests/ally_own_hero_selftest.c
