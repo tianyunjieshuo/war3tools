@@ -2,12 +2,20 @@
 
 **魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
 
-每条记录先中文、后英文。当前版本 **V6.0.85**。
-Each entry is given in Chinese first, then in English. Current version **V6.0.85**.
+每条记录先中文、后英文。当前版本 **V6.0.86**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.86**.
 
 ---
 
-## V6.0.85（当前版本 / current）
+## V6.0.86（当前版本 / current）
+
+- 【优化】升级内部安全模块，提升软件自身的防护能力；界面与全部功能保持不变。
+- 【同步】安装包与随包组件整体更新，显蓝显血、拉视野、改键、计时器、队友大招等体验与 V6.0.85 一致。
+
+- **Improved**: the internal security module has been upgraded for stronger protection; the UI and every feature stay the same.
+- **Synced**: installer and bundled components were rebuilt; mana bars, camera range, hotkeys, timer and ally ultimates behave exactly as in V6.0.85.
+
+## V6.0.85
 
 - 【修复】部分电脑上拉视野（Alt+← / Alt+→）会把游戏弄闪退的问题：现在连续快速切换远近也不会再退出游戏。
 - 【优化】拉视野切换更稳，按一次只走一档，不会偶尔跳两档。
