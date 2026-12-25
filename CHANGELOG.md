@@ -2,12 +2,22 @@
 
 **魔兽工具箱火速版丨天光云影解说** · **Warcraft III Hot Toolbox**
 
-每条记录先中文、后英文。当前版本 **V6.0.91**。
-Each entry is given in Chinese first, then in English. Current version **V6.0.91**.
+每条记录先中文、后英文。当前版本 **V6.0.92**。
+Each entry is given in Chinese first, then in English. Current version **V6.0.92**.
 
 ---
 
-## V6.0.91（当前版本 / current）
+## V6.0.92（当前版本 / current）
+
+- 【修复】队友大招：修复锁定阵营后被错误改判、导致敌方英雄出现在面板的问题；锁定后整局不再改判，点敌方英雄查看装备也不会改变结果。
+- 【修复】重新连接游戏时沿用本局已经锁定的阵营，不再重新识别。
+- 【不变】孙权大招显示、52 秒确认、自动连按 F1、显蓝显血、拉视野、改键、计时器与其余界面保持 V6.0.91。
+
+- **Fixed**: the ally-ultimates panel could switch sides after the side was locked, letting enemy heroes appear; the side now stays fixed for the whole match, even when viewing an enemy hero.
+- **Fixed**: reconnecting to the same game now keeps the locked side instead of identifying it again.
+- **Unchanged**: Sun Quan's ultimate display, the 52-second confirmation, auto F1, mana bars, camera range, hotkeys, timer and every other screen stay exactly as V6.0.91.
+
+## V6.0.91（历史版本 / previous）
 
 - 【调整】队友大招：进入地图后 52 秒内连续按两次 F1，才会显示本局的大招面板；暂停监控的时间不计入这 52 秒。
 - 【优化】自动连按 6 次 F1 改为进入地图后自动触发，只需勾选开关，不再需要设置时间；默认不勾选。

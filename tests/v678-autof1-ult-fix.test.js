@@ -6,7 +6,7 @@ const test = require('node:test');
 const root = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('V6.0.91 大招槽位按英雄等级兜底判已学，不再出现“有大招却显示无”', () => {
+test('V6.0.92 大招槽位按英雄等级兜底判已学，不再出现“有大招却显示无”', () => {
   const c = read('src/csrc/war3ally.c');
   assert.ok(
     c.includes('if (slot == 0 && !learned && sk->obj && !sk->passive && h->level >= 6) learned = 1;'),
@@ -18,7 +18,7 @@ test('V6.0.91 大招槽位按英雄等级兜底判已学，不再出现“有大
   assert.ok(k > 0 && k < j, '兜底判定必须发生在“无技能对象”判断之前');
 });
 
-test('V6.0.91 自动连按 6 次 F1：进图第 50 秒触发、6 拍、间隔 300ms、时间不可调', () => {
+test('V6.0.92 自动连按 6 次 F1：进图第 50 秒触发、6 拍、间隔 300ms、时间不可调', () => {
   const c = read('src/csrc/war3ally.c');
   assert.ok(c.includes('#define AUTO_F1_AT_MS 50000ULL'), '自动 F1 触发点不是进图第 50 秒');
   assert.ok(c.includes('static int g_autoF1 = 0;'), '缺少自动 F1 开关变量');
@@ -42,7 +42,7 @@ test('V6.0.91 自动连按 6 次 F1：进图第 50 秒触发、6 拍、间隔 30
   assert.ok(!c.includes('if (!g_mapEntered || g_gatePassed || g_gaveUp || g_autoF1Done) return;'), '不应因门槛通过而少按');
 });
 
-test('V6.0.91 主进程只下发 autof1 开关，不再保存时间', () => {
+test('V6.0.92 主进程只下发 autof1 开关，不再保存时间', () => {
   const m = read('src/main.js');
   assert.ok(m.includes("'|autof1=' + (a.autoF1 ? 1 : 0)"), 'SET 行缺少 autof1 字段');
   assert.ok(!m.includes('clampAutoF1Delay'), '不应再有自动 F1 时间夹取函数');
@@ -56,7 +56,7 @@ test('V6.0.91 主进程只下发 autof1 开关，不再保存时间', () => {
   assert.ok(!d.includes('autoF1Delay'), '默认配置不应再有自动 F1 时间');
 });
 
-test('V6.0.91 界面只有自动连按 6 次 F1 开关，没有时间输入框', () => {
+test('V6.0.92 界面只有自动连按 6 次 F1 开关，没有时间输入框', () => {
   const h = read('src/index.html');
   assert.ok(h.includes('id="allyAutoF1Check"'), '缺少自动 F1 开关');
   assert.ok(h.includes('自动连按 6 次 F1'), '界面文案未改成 6 次');
@@ -68,7 +68,7 @@ test('V6.0.91 界面只有自动连按 6 次 F1 开关，没有时间输入框',
   assert.ok(!r.includes('allyPatch({ autoF1Delay: n })'), '界面不应再提交自动 F1 时间');
 });
 
-test('V6.0.91 改键回到 V6.0.66 的稳定实现，只保留启动判重与切换热键兜底', () => {
+test('V6.0.92 改键回到 V6.0.66 的稳定实现，只保留启动判重与切换热键兜底', () => {
   const c = read('src/csrc/war3key.c');
   assert.ok(c.includes('if (g_mutex && GetLastError() == ERROR_ALREADY_EXISTS && self_instance_alive()) return 0;'), '缺少单实例判重兜底');
   assert.ok(c.includes('static int self_instance_alive(void)'), '缺少同名进程判重实现');
@@ -82,13 +82,13 @@ test('V6.0.91 改键回到 V6.0.66 的稳定实现，只保留启动判重与切
   assert.ok(!c.includes('war3_window_active'), '不应保留过渡窗口判定');
 });
 
-test('V6.0.91 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.91');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.91');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.91');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.91'));
+test('V6.0.92 版本号、更新日志与禁用词', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.92');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.92');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.92');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.92'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.91（当前版本）'));
+  assert.ok(cl.includes('V6.0.92（当前版本）'));
   // 文案红线：不得出现“作者”，统一自称“我”
   const idx = read('src/index.html');
   assert.ok(!idx.includes('作者'));

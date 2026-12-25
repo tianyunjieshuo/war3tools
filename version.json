@@ -1,8 +1,8 @@
 {
-  "notes": "V6.0.91 更新：队友大招改为进入地图后 52 秒内连续按两次 F1 显示；自动连按 6 次 F1 只需勾选，不再设置时间。显蓝显血、拉视野、改键、计时器与孙权大招保持原样。",
+  "notes": "V6.0.92 更新：修复队友大招锁定阵营后被错误改判、导致敌方英雄出现在面板的问题；锁定后整局不再改判。52 秒确认、自动连按 F1、显蓝显血、拉视野、改键与计时器保持 V6.0.91。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.91"
+  "version": "6.0.92"
 }
 
