@@ -35,8 +35,10 @@ Administrator rights are required. If Windows SmartScreen appears, choose **More
 **Verify the installer**
 
 ```bat
-certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.97.exe" SHA256
+certutil -hashfile "Setup.6.0.97.exe" SHA256
 ```
+
+The GitHub asset is named `Setup.6.0.97.exe`; the merged Gitee installer is `war3tools_v6.0.97_setup.exe` — use whichever file you actually downloaded.
 
 Expected SHA-256 for V6.0.97:
 

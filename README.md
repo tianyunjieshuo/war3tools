@@ -41,8 +41,11 @@ Administrator rights are required. If SmartScreen appears, choose *More info →
 **校验安装包 / Verify the installer**
 
 ```bat
-certutil -hashfile "魔兽工具箱火速版丨天光云影解说 Setup 6.0.97.exe" SHA256
+certutil -hashfile "Setup.6.0.97.exe" SHA256
 ```
+
+GitHub 下载的文件名为 `Setup.6.0.97.exe`；Gitee 分卷合并后为 `war3tools_v6.0.97_setup.exe`，把命令里的文件名换成实际文件即可。
+The GitHub asset is named `Setup.6.0.97.exe`; the merged Gitee installer is `war3tools_v6.0.97_setup.exe` — use whichever file you actually downloaded.
 
 V6.0.97 正确 SHA-256 / expected SHA-256：
 
