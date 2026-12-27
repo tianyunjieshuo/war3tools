@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const SOURCES = ['src/csrc/war3ally.c'];
 
-test('V6.0.100 按 owner 号位分组识别队友，不再用 0x248 的 0x2 位', () => {
+test('V6.0.101 按 owner 号位分组识别队友，不再用 0x248 的 0x2 位', () => {
   for (const p of SOURCES) {
     const c = read(p);
     assert.ok(c.includes('static int g_distinctOwners = 0;'), p + ' 缺少本局不同 owner 计数');
@@ -121,10 +121,10 @@ test('V6.0.93 同一局重连不改判，只有退回主菜单才允许下一局
 });
 
 test('V6.0.93 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.100');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.100');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.100');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.100'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.101');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.101');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.101');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.101'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {

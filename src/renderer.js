@@ -163,7 +163,7 @@ const PRESET_COLORS = [
 let currentColor = '2F6BFF';
 let war3Running = false;
 let lastStatus = null;   // 最近一次状态，用于语言切换后重绘
-let appVersion = '6.0.100';
+let appVersion = '6.0.101';
 let currentLang = 'zh-CN';
 
 // 渲染预设颜色按钮

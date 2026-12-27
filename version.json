@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.100 内测版：修复真三/Dota 5v5 中第二队 7-11 号位只显示 4 名队友的问题，其余功能保持不变。",
+  "notes": "V6.0.101 内测版：修复真三/Dota 5v5 中部分英雄因状态标记未置位而被漏掉、面板只显示 4 名队友的问题，其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.100"
+  "version": "6.0.101"
 }
