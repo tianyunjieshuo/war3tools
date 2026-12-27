@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.97 内测版：优化队友大招超时提示的排版，移除多余文字，提示更简洁清晰；其余功能、30 秒门槛与全面加固保持不变。",
+  "notes": "V6.0.98 内测版：修复真三 3.9 等地图队友大招面板偶尔少显示一名队友的问题；其余功能、30 秒门槛与全面加固保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.97"
+  "version": "6.0.98"
 }

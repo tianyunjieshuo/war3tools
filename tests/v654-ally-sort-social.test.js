@@ -81,10 +81,10 @@ test('V6.0.56 页脚作者主页：五大官方图标、直达与复制链接', 
 });
 
 test('V6.0.56 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.93'));

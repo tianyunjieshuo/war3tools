@@ -108,9 +108,9 @@ test('V6.0.93 代理检测：地址格式不对直接拒绝，不发请求', asy
 });
 
 test('V6.0.93 版本号与更新日志同步', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.64（当前版本）'), '旧版本不能还挂着“当前版本”');

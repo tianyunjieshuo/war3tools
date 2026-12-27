@@ -26,8 +26,8 @@ test('V6.0.56 提示文案四语言同步', () => {
 });
 
 test('V6.0.56 版本号与更新日志正确', () => {
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
-  assert.ok(read('src/index.html').includes('V6.0.97'));
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
+  assert.ok(read('src/index.html').includes('V6.0.98'));
   assert.ok(read('src/assets/CHANGELOG.txt').includes('V6.0.3'));
 });
 

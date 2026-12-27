@@ -97,8 +97,8 @@ test('V6.0.93 版本号与更新日志同步', () => {
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'), '更新日志缺少当前版本块');
   assert.equal((cl.match(/（当前版本）/g) || []).length, 0, '不再标记“（当前版本）”');
-  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.97"'), '组件版本号未升级');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'), '界面版本徽标未升级');
-  assert.ok(read('package.json').includes('"version": "6.0.97"'), 'package.json 版本号未升级');
+  assert.ok(read('src/csrc/war3ally.c').includes('#define APP_VER   L"6.0.98"'), '组件版本号未升级');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'), '界面版本徽标未升级');
+  assert.ok(read('package.json').includes('"version": "6.0.98"'), 'package.json 版本号未升级');
 });
 

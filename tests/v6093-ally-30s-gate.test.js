@@ -107,7 +107,7 @@ test('V6.0.93 面板在提示文字右侧显示 31→0 倒计时', () => {
   assert.ok(c.includes('RECT pr = {left, y, br.left - pxz(4), y + rowH};'), '倒计时未排在提示文字右侧');
 });
 
-test('V6.0.97 界面写明 30 秒门槛与自动连按 8 次，默认勾选', () => {
+test('V6.0.98 界面写明 30 秒门槛与自动连按 8 次，默认勾选', () => {
   const h = read('src/index.html');
   assert.ok(!h.includes('allyAutoF1Delay'), '不应再有时间输入框');
   assert.ok(!h.includes('可设 50'), '不应再显示可调时间');

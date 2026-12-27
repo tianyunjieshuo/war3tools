@@ -9,10 +9,10 @@ const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const LABEL = '截图隐藏/反截图（开启后，队友大招面板与魔兽工具箱火速版窗口在截图、录屏、直播中均不可见）';
 
 test('V6.0.56 版本号、更新日志与界面版本徽标统一', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.97');
-  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.97');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.97');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.97'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.98');
+  assert.equal(JSON.parse(readText('package-lock.json')).version, '6.0.98');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.98');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.98'));
   const cl = readText('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(cl.includes('V6.0.3\n'));

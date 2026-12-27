@@ -44,9 +44,9 @@ test('V6.0.93 安装前先结束运行中的程序，避免 resources 被占用'
 });
 
 test('V6.0.93 版本号与日志同步', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
-  assert.ok(read('src/index.html').includes('V6.0.97'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
+  assert.ok(read('src/index.html').includes('V6.0.98'));
   assert.ok(read('src/assets/CHANGELOG.txt').includes('V6.0.3'));
 });
 

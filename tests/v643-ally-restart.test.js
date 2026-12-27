@@ -37,11 +37,11 @@ test('V6.0.56 正式安装环境优先直接运行安装目录随包组件，App
     '应先在 resources\\runtime 查找随包组件，缺失时才回退 AppData 或开发态释放');
 });
 
-test('V6.0.97 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
+test('V6.0.98 版本号、更新日志与界面徽标统一', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.42'));
