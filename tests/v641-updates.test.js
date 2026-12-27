@@ -32,15 +32,16 @@ test('V6.0.41 正在连接中四语言同步', () => {
   assert.ok(i18n.includes("'tab.connecting': 'Подключение...'"));
 });
 
-test('V6.0.41 更新日志删除 V6.0.4 到 V6.0.39 的全部记录', () => {
+test('V6.0.97 更新日志只保留当前与早期版本', () => {
   const lines = read('src/assets/CHANGELOG.txt').split(/\r?\n/).map((l) => l.trim());
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);
   }
-  assert.ok(lines.includes('V6.0.93（当前版本）'));
-  assert.ok(lines.includes('V6.0.41'));
-  assert.ok(lines.includes('V6.0.40'));
-  for (const old of ['V6.0.3', 'V6.0.2', 'V6.0.1']) assert.ok(lines.includes(old), '应保留 ' + old);
+  assert.ok(lines.includes('V6.0.3'));
+  assert.equal(lines.includes('V6.0.41'), false);
+  assert.equal(lines.includes('V6.0.40'), false);
+  for (const old of ['V6.0.3', 'V6.0.2']) assert.ok(lines.includes(old), '应保留 ' + old);
+  assert.ok(!/\b6\.0\.(?!2\b|3\b)\d+\b/.test(read('src/assets/CHANGELOG.txt')), '其余版本必须归档');
   const cl = read('src/assets/CHANGELOG.txt');
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);

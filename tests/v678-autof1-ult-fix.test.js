@@ -21,7 +21,7 @@ test('V6.0.93 大招槽位按英雄等级兜底判已学，不再出现“有大
 test('V6.0.93 自动连按 8 次 F1：进图第 15 秒触发、8 拍、间隔 300ms、时间不可调', () => {
   const c = read('src/csrc/war3ally.c');
   assert.ok(c.includes('#define AUTO_F1_AT_MS 15000ULL'), '自动 F1 触发点不是进图第 15 秒');
-  assert.ok(c.includes('static int g_autoF1 = 0;'), '缺少自动 F1 开关变量');
+  assert.ok(c.includes('static int g_autoF1 = 1;'), '缺少自动 F1 开关变量');
   assert.ok(c.includes('static void auto_f1_tick(void)'), '缺少自动 F1 触发函数');
   assert.ok(c.includes('auto_f1_tick();'), '主循环未调用自动 F1');
   assert.ok(c.includes('#define AUTO_F1_TAPS 8'), '自动 F1 次数不是 8');
@@ -52,8 +52,15 @@ test('V6.0.93 主进程只下发 autof1 开关，不再保存时间', () => {
   assert.ok(m.includes('a.screenshotHide = false; a.autoF1 = false;'), '关闭队友大招时未同步关闭自动 F1');
   // 默认配置
   const d = read('src/lib/config-defaults.js');
-  assert.ok(d.includes('autoF1: false,'), '默认配置缺少 autoF1');
+  assert.ok(d.includes('autoF1: true,'), '默认配置缺少 autoF1 或未默认开启');
   assert.ok(!d.includes('autoF1Delay'), '默认配置不应再有自动 F1 时间');
+  assert.ok(m.includes('autoF1DefaultOnV6096'), '缺少老配置自动开启迁移');
+});
+
+test('V6.0.97 12 号位及以后英雄不再被 owner 上限误拦', () => {
+  const c = read('src/csrc/war3ally.c');
+  assert.ok(c.includes('ow > 15'), '英雄识别仍限制在 11 号位以内');
+  assert.ok(!c.includes('ow > 11'), '不应再保留 11 号位上限');
 });
 
 test('V6.0.93 界面只有自动连按 8 次 F1 开关，没有时间输入框', () => {
@@ -83,12 +90,12 @@ test('V6.0.93 改键回到 V6.0.66 的稳定实现，只保留启动判重与切
 });
 
 test('V6.0.93 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.93');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.93'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.93（当前版本）'));
+  assert.ok(cl.includes('V6.0.3'));
   // 文案红线：不得出现“作者”，统一自称“我”
   const idx = read('src/index.html');
   assert.ok(!idx.includes('作者'));

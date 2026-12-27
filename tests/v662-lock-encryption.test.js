@@ -24,7 +24,7 @@ test('V6.0.93 side.lock 不再有明文格式，读不对就作废', () => {
   const c = C();
   assert.ok(!c.includes('"%lu %d %lu\\n"'), '旧的明文写盘格式必须删除');
   assert.ok(!c.includes('sscanf(buf, "%lu %d %lu"'), '旧的明文解析必须删除');
-  assert.ok(c.includes('if (!lock_open(blob, (size_t)got, &fp, &fs, &fo))'), '读盘必须先验标签再解密');
+  assert.ok(c.includes('if (!lock_open(blob, (size_t)got, &fp, &fs, &fo, &fts))'), '读盘必须先验标签再解密');
   assert.ok(c.includes('if (fp != (uint32_t)pid) return 0;'), '进程号不符仍要作废');
   const start = c.lastIndexOf('static int side_lock_load');
   const loadSeg = c.slice(start, start + 2400);
@@ -39,18 +39,18 @@ test('V6.0.93 组件带 --locktest 自检入口', () => {
   assert.ok(seg.includes('lock_open('), '自检要真的解回来');
   assert.ok(seg.includes('tamperRejected'), '自检要验证篡改被拒');
   assert.ok(c.includes('agent %ls start'), '起始横幅保留');
-  assert.ok(c.includes('#define APP_VER   L"6.0.93"'), '组件版本号跟着升级');
+  assert.ok(c.includes('#define APP_VER   L"6.0.97"'), '组件版本号跟着升级');
 });
 
 test('V6.0.93 版本号与日志', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.93');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.93'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.93（当前版本）'));
+  assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('ChaCha20'), '更新日志不应写出加密算法名');
-  assert.equal((cl.match(/（当前版本）/g) || []).length, 1, '当前版本标记只能有一个');
+  assert.equal((cl.match(/（当前版本）/g) || []).length, 0, '不再标记当前版本');
   for (const w of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(w), 'CHANGELOG 不应包含：' + w);
   }

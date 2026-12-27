@@ -75,14 +75,15 @@ test('V6.0.56 规则说明五个小标题颜色统一，不再单独使用绿色
   assert.ok(css.includes('html[data-theme="light"] .merit-ach-name'));
 });
 
-test('V6.0.56 更新日志删除 V6.0.4 到 V6.0.39 且当前版本为 V6.0.56', () => {
+test('V6.0.97 更新日志只保留当前与早期版本', () => {
   const lines = read('src/assets/CHANGELOG.txt').split(/\r?\n/).map((l) => l.trim());
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);
   }
-  assert.ok(lines.includes('V6.0.93（当前版本）'));
-  assert.ok(lines.includes('V6.0.41'));
-  assert.ok(lines.includes('V6.0.40'));
-  for (const old of ['V6.0.3', 'V6.0.2', 'V6.0.1']) assert.ok(lines.includes(old), '应保留 ' + old);
+  assert.ok(lines.includes('V6.0.3'));
+  assert.equal(lines.includes('V6.0.41'), false);
+  assert.equal(lines.includes('V6.0.40'), false);
+  for (const old of ['V6.0.3', 'V6.0.2']) assert.ok(lines.includes(old), '应保留 ' + old);
+  assert.ok(!/\b6\.0\.(?!2\b|3\b)\d+\b/.test(read('src/assets/CHANGELOG.txt')), '其余版本必须归档');
 });
 

@@ -47,7 +47,7 @@ function createDefaultConfig() {
       colors: '4FD8FF,FFD24A,FF8AD8,8CFF6B',
       order: '', // 队友大招手动排序（英雄 typeId 十六进制列表，逗号分隔；空=自己置顶+号位顺序）
       screenshotHide: false, // 队友大招截图隐藏（100 功勋值/小时，余额不足自动关闭）
-      autoF1: false,         // 自动连按 6 次 F1：进入地图后由软件自动连按（默认关闭）
+      autoF1: true,          // 自动连按 8 次 F1：进图第 15 秒由软件自动连按（默认开启）
     },
     hasLaunched: false,    // 是否已启动过（首次启动时全屏显示，避免信息被错过）
     merit: null,           // 功勋值与成就系统（loadConfig 时由 merit 模块规范化，默认新人 60 功勋值）

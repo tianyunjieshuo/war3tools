@@ -93,9 +93,9 @@ test('V6.0.23 商店渲染签名不再包含精确余额，只在买得起状态
 });
 
 test('当前版本号已统一为 6.0.33', () => {
-  assert.equal(JSON.parse(readText('package.json')).version, '6.0.93');
-  assert.equal(JSON.parse(readText('version.json')).version, '6.0.93');
-  assert.ok(readText('src/index.html').includes('当前版本：V6.0.93'));
-  assert.ok(readText('src/assets/CHANGELOG.txt').includes('V6.0.93（当前版本）'));
+  assert.equal(JSON.parse(readText('package.json')).version, '6.0.97');
+  assert.equal(JSON.parse(readText('version.json')).version, '6.0.97');
+  assert.ok(readText('src/index.html').includes('当前版本：V6.0.97'));
+  assert.ok(readText('src/assets/CHANGELOG.txt').includes('V6.0.3'));
 });
 

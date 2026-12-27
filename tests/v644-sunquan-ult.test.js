@@ -18,15 +18,15 @@ test('V6.0.93 孙权按 V6.0.83 行为始终显示大招“有”', () => {
   assert.ok(src.slice(stateStart, stateStart + 400).includes('hero_is_sunquan'), '状态文案必须恢复孙权特判');
 });
 
-test('V6.0.56 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.93');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.93'));
+test('V6.0.97 版本号、更新日志与界面徽标统一', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.93（当前版本）'));
-  assert.ok(cl.includes('V6.0.43'));
-  assert.ok(cl.includes('V6.0.42'));
+  assert.ok(cl.includes('V6.0.3'));
+  assert.ok(!cl.includes('V6.0.43'));
+  assert.ok(!cl.includes('V6.0.42'));
   assert.ok(!cl.includes('V6.0.43（当前版本）'));
   for (const w of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
     assert.ok(!cl.includes(w), '更新日志不应出现禁用词：' + w);

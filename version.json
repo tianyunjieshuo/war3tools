@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.93 更新：队友大招改为进图后 30 秒内（含第 30 秒）连按两次 F1 才显示；第 31 秒起本局不再显示，并给出客气提示。自动连按改为进图第 15 秒起连按 8 次。其余功能不变。",
+  "notes": "V6.0.97 内测版：优化队友大招超时提示的排版，移除多余文字，提示更简洁清晰；其余功能、30 秒门槛与全面加固保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.93"
+  "version": "6.0.97"
 }

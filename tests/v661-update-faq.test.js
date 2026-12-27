@@ -17,7 +17,7 @@ test('V6.0.93 魔兽进程不在就解除阵营锁定（换局不串台）', () 
   assert.ok(seg.includes('g_lockPid = 0'), 'war3 不在时必须清掉锁定进程号');
   assert.ok(c.includes('side_lock_probe();'), '启动时要先探一次 side.lock，确认没有 war3 后清掉');
   assert.ok(c.includes('if (g_lockFileDirty) { side_lock_clear(); g_lockFileDirty = 0; }'), '没有 war3 进程时要把落盘记录删掉');
-  assert.ok(c.includes('#define APP_VER   L"6.0.93"'), '组件版本号要跟着升级');
+  assert.ok(c.includes('#define APP_VER   L"6.0.97"'), '组件版本号要跟着升级');
   // 对局中切桌面不会触发：锁定解除只挂在“找不到 war3 进程”这一条路径上
   assert.ok(c.includes('if (!g_proc) attach_war3();'), '每秒重连逻辑应保持');
 });
@@ -43,8 +43,8 @@ test('V6.0.93 更新页：双源比版本 + 直连失败走代理', () => {
   assert.ok(u.includes('function pickInstaller'), '缺少安装包挑选');
 
   const updater = require(path.join(root, 'src/lib/updater.js'));
-  assert.equal(updater.compareVersion('6.0.93', '6.0.60'), 1);
-  assert.equal(updater.compareVersion('v6.0.2', '6.0.93'), -1);
+  assert.equal(updater.compareVersion('6.0.97', '6.0.60'), 1);
+  assert.equal(updater.compareVersion('v6.0.2', '6.0.97'), -1);
   assert.equal(updater.compareVersion('6.0.10', '6.0.9'), 1);
   assert.deepEqual(updater.normalizeProxy('127.0.0.1:7897'), { host: '127.0.0.1', port: 7897, protocol: 'http:' });
   assert.equal(updater.normalizeProxy(''), null);
@@ -105,12 +105,12 @@ test('V6.0.93 标签页新增“更新”“常见问题”', () => {
 });
 
 test('V6.0.93 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.93');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.93');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.93'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.97');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.97');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.97'));
   const cl = read('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.93（当前版本）'));
+  assert.ok(cl.includes('V6.0.3'));
   assert.ok(cl.includes('更新'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏', '计费', '购买']) {
     assert.ok(!cl.includes(word), 'CHANGELOG 不应包含：' + word);

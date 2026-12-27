@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const readText = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('V6.0.33 公网地址判定：拒绝局域网/回环/假地址，只接受真实公网地址', () => {
-  for (const bad of ['', '127.0.0.1', '10.0.0.8', '172.16.1.1', '172.31.255.254', '192.168.1.1',
+  for (const bad of ['', '127.0.0.1', '10.0.0.8', '172.16.0.97', '172.31.255.254', '192.168.1.1',
     '169.254.1.1', '100.64.0.1', '100.127.255.254', '0.0.0.0', '224.0.0.1', '255.255.255.255',
     '192.0.2.1', '198.18.0.1', '198.51.100.1', '203.0.113.1', '::1', '::', 'fe80::1', 'fc00::1',
     'fd12:3456::1', 'ff02::1', '2001:db8::1', '::ffff:127.0.0.1', '::ffff:192.168.1.10', 'not-an-ip']) {
@@ -178,7 +178,7 @@ test('V6.0.33 翻译与更新日志：四语言同步，日志不含禁用词与
   assert.ok(i18n.includes("'net.requiredAlly': 'Network not detected'"));
   assert.ok(i18n.includes("'net.requiredAlly': 'Сеть не обнаружена'"));
   const cl = readText('src/assets/CHANGELOG.txt');
-  assert.ok(cl.includes('V6.0.93（当前版本）'));
+  assert.ok(cl.includes('V6.0.3'));
   assert.ok(cl.includes('V6.0.3\n'));
   assert.ok(!cl.includes('V6.0.4\n'));
   for (const word of ['凭证', '机器码', '签名', '账本', '防作弊', 'Ed25519', '反截图', '截图隐藏']) {
