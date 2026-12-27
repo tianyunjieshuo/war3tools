@@ -57,7 +57,7 @@ test('V6.0.93 主进程只下发 autof1 开关，不再保存时间', () => {
   assert.ok(m.includes('autoF1DefaultOnV6096'), '缺少老配置自动开启迁移');
 });
 
-test('V6.0.98 12 号位及以后英雄不再被 owner 上限误拦', () => {
+test('V6.0.99 12 号位及以后英雄不再被 owner 上限误拦', () => {
   const c = read('src/csrc/war3ally.c');
   assert.ok(c.includes('ow > 15'), '英雄识别仍限制在 11 号位以内');
   assert.ok(!c.includes('ow > 11'), '不应再保留 11 号位上限');
@@ -90,10 +90,10 @@ test('V6.0.93 改键回到 V6.0.66 的稳定实现，只保留启动判重与切
 });
 
 test('V6.0.93 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.99');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.99'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   // 文案红线：不得出现“作者”，统一自称“我”

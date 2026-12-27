@@ -36,13 +36,13 @@ test('V6.0.93 列表排序：乱序输入也能取到最高版本', () => {
 });
 
 test('V6.0.93 列表过滤：预发行与草稿不参与比较，空列表报错', () => {
-  const withPre = [{ tag_name: 'v6.0.98', prerelease: true }, { tag_name: 'v6.0.2' }];
+  const withPre = [{ tag_name: 'v6.0.99', prerelease: true }, { tag_name: 'v6.0.2' }];
   assert.equal(updater.pickLatestRelease(withPre).tag_name, 'v6.0.2');
 
   const withDraft = [{ tag_name: 'v6.2.0', draft: true }, { tag_name: 'v6.0.2' }];
   assert.equal(updater.pickLatestRelease(withDraft).tag_name, 'v6.0.2');
 
   assert.throws(() => updater.pickLatestRelease([]), /no-release/);
-  assert.equal(updater.releaseVersion({ tag_name: 'v6.0.98' }), '6.0.98');
+  assert.equal(updater.releaseVersion({ tag_name: 'v6.0.99' }), '6.0.99');
 });
 

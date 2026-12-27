@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.98 内测版：修复真三 3.9 等地图队友大招面板偶尔少显示一名队友的问题；其余功能、30 秒门槛与全面加固保持不变。",
+  "notes": "V6.0.99 内测版：修复 10 楼等额外号位无法通过双击 F1 开启队友大招的问题，兼容真三与 Dota 地图；其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.98"
+  "version": "6.0.99"
 }

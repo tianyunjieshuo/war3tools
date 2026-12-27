@@ -23,10 +23,10 @@ test('V6.0.56 1.27a 统一走 legacy 显蓝并保留拉视野，1.27b 才走 v12
 });
 
 test('V6.0.56 版本号、更新日志与禁用词', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.99');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.99'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.93'));

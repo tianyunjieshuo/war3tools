@@ -126,10 +126,10 @@ test('V6.0.56 构建工具：双摘要回填、asar 摘要回填、主进程整�
 });
 
 test('V6.0.56 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.99');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.99'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.45（当前版本）'));

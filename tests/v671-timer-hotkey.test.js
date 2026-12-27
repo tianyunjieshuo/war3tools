@@ -37,10 +37,10 @@ test('V6.0.93 魔兽进程偶发读不到不会立刻清零计时', () => {
 
 test('V6.0.93 版本号与徽标同步', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '6.0.98');
+  assert.equal(pkg.version, '6.0.99');
   const ver = JSON.parse(read('version.json'));
-  assert.equal(String(ver.version || ver.latest || ''), '6.0.98');
-  assert.ok(read('src/index.html').includes('V6.0.98'), '顶部版本徽标要同步');
+  assert.equal(String(ver.version || ver.latest || ''), '6.0.99');
+  assert.ok(read('src/index.html').includes('V6.0.99'), '顶部版本徽标要同步');
   assert.ok(read('src/assets/CHANGELOG.txt').includes('V6.0.3'), '更新日志要有本版条目');
 });
 

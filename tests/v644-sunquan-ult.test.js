@@ -18,11 +18,11 @@ test('V6.0.93 孙权按 V6.0.83 行为始终显示大招“有”', () => {
   assert.ok(src.slice(stateStart, stateStart + 400).includes('hero_is_sunquan'), '状态文案必须恢复孙权特判');
 });
 
-test('V6.0.98 版本号、更新日志与界面徽标统一', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.98');
-  assert.equal(JSON.parse(read('version.json')).version, '6.0.98');
-  assert.ok(read('src/index.html').includes('当前版本：V6.0.98'));
+test('V6.0.99 版本号、更新日志与界面徽标统一', () => {
+  assert.equal(JSON.parse(read('package.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('package-lock.json')).version, '6.0.99');
+  assert.equal(JSON.parse(read('version.json')).version, '6.0.99');
+  assert.ok(read('src/index.html').includes('当前版本：V6.0.99'));
   const cl = read('src/assets/CHANGELOG.txt');
   assert.ok(cl.includes('V6.0.3'));
   assert.ok(!cl.includes('V6.0.43'));
