@@ -1,5 +1,5 @@
 {
-  "notes": "V6.0.101 内测版：修复真三/Dota 5v5 中部分英雄因状态标记未置位而被漏掉、面板只显示 4 名队友的问题，其余功能保持不变。",
+  "notes": "V6.0.101 正式版：修复真三/Dota 5v5 中队友大招面板偶尔只显示 4 名我方英雄的问题，面板最多显示 5 或 6 名队友，不会显示敌方英雄；其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",

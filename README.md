@@ -10,7 +10,7 @@ A Windows desktop toolbox for *Warcraft III*: mana & health bars, camera zoom, l
 
 ![主界面 / Main window](screenshots/01-main-vision.png)
 
-当前版本 **V6.0.97**　·　系统要求 Windows 10 / 11 64 位　·　个人非商业使用免费
+当前版本 **V6.0.101**　·　系统要求 Windows 10 / 11 64 位　·　个人非商业使用免费
 
 ## 本仓库包含什么 / What This Repository Contains
 
@@ -41,16 +41,16 @@ Administrator rights are required. If SmartScreen appears, choose *More info →
 **校验安装包 / Verify the installer**
 
 ```bat
-certutil -hashfile "Setup.6.0.97.exe" SHA256
+certutil -hashfile "Setup.6.0.101.exe" SHA256
 ```
 
-GitHub 下载的文件名为 `Setup.6.0.97.exe`；Gitee 分卷合并后为 `war3tools_v6.0.97_setup.exe`，把命令里的文件名换成实际文件即可。
-The GitHub asset is named `Setup.6.0.97.exe`; the merged Gitee installer is `war3tools_v6.0.97_setup.exe` — use whichever file you actually downloaded.
+GitHub 下载的文件名为 `Setup.6.0.101.exe`；Gitee 分卷合并后为 `war3tools_v6.0.101_setup.exe`，把命令里的文件名换成实际文件即可。
+The GitHub asset is named `Setup.6.0.101.exe`; the merged Gitee installer is `war3tools_v6.0.101_setup.exe` — use whichever file you actually downloaded.
 
-V6.0.97 正确 SHA-256 / expected SHA-256：
+V6.0.101 正确 SHA-256 / expected SHA-256：
 
 ```text
-657702E694ACA8E3E216FEF3E9EAF5D1E20FB5BFC158CF94CED349E60D76608D
+46298FFEDCD604EDF347D1E19D49455ED8E09B883A3A8E9621426C7A3D2C0140
 ```
 
 请与 Release 页面公布的数值逐位比对，一致才安装。
@@ -269,7 +269,3 @@ Do **not** request or provide anything related to bypassing checks, cracking or 
 ---
 
 天光云影解说 · 微信 `zhensan688` ｜ QQ `1660106432`
-
-
-
-

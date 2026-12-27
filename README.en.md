@@ -8,7 +8,7 @@ A Windows desktop toolbox for *Warcraft III*: mana & health bars, camera zoom, l
 
 ![Main window](screenshots/01-main-vision.png)
 
-Current version **V6.0.97**　·　Requires Windows 10 / 11 64-bit　·　Free for personal, non-commercial use
+Current version **V6.0.101**　·　Requires Windows 10 / 11 64-bit　·　Free for personal, non-commercial use
 
 ## What This Repository Contains
 
@@ -35,15 +35,15 @@ Administrator rights are required. If Windows SmartScreen appears, choose **More
 **Verify the installer**
 
 ```bat
-certutil -hashfile "Setup.6.0.97.exe" SHA256
+certutil -hashfile "Setup.6.0.101.exe" SHA256
 ```
 
-The GitHub asset is named `Setup.6.0.97.exe`; the merged Gitee installer is `war3tools_v6.0.97_setup.exe` — use whichever file you actually downloaded.
+The GitHub asset is named `Setup.6.0.101.exe`; the merged Gitee installer is `war3tools_v6.0.101_setup.exe` — use whichever file you actually downloaded.
 
-Expected SHA-256 for V6.0.97:
+Expected SHA-256 for V6.0.101:
 
 ```text
-657702E694ACA8E3E216FEF3E9EAF5D1E20FB5BFC158CF94CED349E60D76608D
+46298FFEDCD604EDF347D1E19D49455ED8E09B883A3A8E9621426C7A3D2C0140
 ```
 
 Compare it character by character with the value published on the Release page before installing.
@@ -224,7 +224,3 @@ Do **not** request or provide anything related to bypassing checks, cracking or 
 ---
 
 天光云影解说 · WeChat `zhensan688` ｜ QQ `1660106432`
-
-
-
-
