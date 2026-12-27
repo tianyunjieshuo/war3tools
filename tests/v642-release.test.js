@@ -75,7 +75,7 @@ test('V6.0.56 规则说明五个小标题颜色统一，不再单独使用绿色
   assert.ok(css.includes('html[data-theme="light"] .merit-ach-name'));
 });
 
-test('V6.0.99 更新日志只保留当前与早期版本', () => {
+test('V6.0.100 更新日志只保留当前与早期版本', () => {
   const lines = read('src/assets/CHANGELOG.txt').split(/\r?\n/).map((l) => l.trim());
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);

@@ -1,7 +1,7 @@
 {
-  "notes": "V6.0.99 内测版：修复 10 楼等额外号位无法通过双击 F1 开启队友大招的问题，兼容真三与 Dota 地图；其余功能保持不变。",
+  "notes": "V6.0.100 内测版：修复真三/Dota 5v5 中第二队 7-11 号位只显示 4 名队友的问题，其余功能保持不变。",
   "forceUpdate": false,
   "downloadUrl": "https://gitee.com/tianyunjieshuo/war3tools/releases",
   "minVersion": "",
-  "version": "6.0.99"
+  "version": "6.0.100"
 }

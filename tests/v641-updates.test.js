@@ -32,7 +32,7 @@ test('V6.0.41 正在连接中四语言同步', () => {
   assert.ok(i18n.includes("'tab.connecting': 'Подключение...'"));
 });
 
-test('V6.0.99 更新日志只保留当前与早期版本', () => {
+test('V6.0.100 更新日志只保留当前与早期版本', () => {
   const lines = read('src/assets/CHANGELOG.txt').split(/\r?\n/).map((l) => l.trim());
   for (let n = 4; n <= 39; n++) {
     assert.equal(lines.includes('V6.0.' + n), false, '更新日志不应保留 V6.0.' + n);
